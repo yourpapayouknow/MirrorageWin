@@ -24,6 +24,9 @@ int cliself() {
     cfg.hosts.push_back(defprf());
     fndbin(cfg);
     auto& host = cfg.hosts.front();
+    if (!host.host.empty() || !host.user.empty()) return 15;
+    host.host = L"screen.example.invalid";
+    host.user = L"example";
     cfg.winmode = 1;
     cfg.curmode = 1;
     cfg.curstyl = 1;
@@ -44,7 +47,7 @@ int cliself() {
     };
     // 校验组合参数与备用字段过滤。
     const auto live = bldlive(cfg, host, L"", L"");
-    for (const auto arg : {L"--host 10.1.1.1", L"--window-mode exclusive", L"--mouse-mode local",
+    for (const auto arg : {L"--host screen.example.invalid", L"--window-mode exclusive", L"--mouse-mode local",
                            L"--cursor-style default", L"--cursor-theme \"C:\\Cursor Themes\\0\"", L"--capture-system-keys",
                            L"--swap-win-alt", L"--sync-video", L"--audio-device endpoint-id",
                            L"--display 960x600", L"--display-density 2", L"--width 1920", L"--height 1200", L"--max-fps 60", L"--pixel-formats 0x38", L"--hdr"}) {

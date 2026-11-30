@@ -99,12 +99,7 @@ std::filesystem::path appdir() {
 
 // 生成默认主机档案。
 HostPrf defprf() {
-    HostPrf prf;
-    prf.name = L"我的Mac";
-    prf.host = L"10.1.1.1";
-    prf.port = 5900;
-    prf.user = L"mac";
-    return prf;
+    return {};
 }
 
 // 读取 Rust 命令行兼容配置文件。

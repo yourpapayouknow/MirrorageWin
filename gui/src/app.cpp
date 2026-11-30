@@ -1736,8 +1736,6 @@ void wireev(AppSt& st) {
         pullfrm(state);
         HostPrf np = defprf();
         np.name = (np.rdp ? L"我的电脑" : L"我的Mac") + std::to_wstring(state.cfg.hosts.size() + 1);
-        np.host.clear();
-        np.user.clear();
         state.cfg.hosts.push_back(np);
         state.cfg.selidx = static_cast<int>(state.cfg.hosts.size()) - 1;
         svprfs(state.cfg);
@@ -2084,14 +2082,16 @@ int tstui(AppSt& st) {
 
     if (ui_debug_click(st.win, st.navAll)) return 17;
     if (ui_debug_click(st.win, st.badd) || st.cfg.hosts.size() < 2) return 18;
-    ui_text_input_set_text(st.inhost, L"10.1.1.99");
+    const wchar_t* testHost = L"smoke.example.invalid";
+    ui_text_input_set_text(st.inhost, testHost);
     ui_text_input_set_text(st.inport, L"5901");
+    ui_text_input_set_text(st.inuser, L"example");
     ui_text_input_set_text(st.inpass, L"t3st-p@ss");
     ui_toggle_set_on_immediate(st.tgcred, 1);
     if (!svall(st, true)) return 19;
-    if (!credhas(L"10.1.1.99", 5901)) return 20;
-    if (!svhost(L"10.1.1.99", 5901, L"deadbeef")) return 21;
-    if (fndfp(L"10.1.1.99", 5901) != L"deadbeef") return 22;
+    if (!credhas(testHost, 5901)) return 20;
+    if (!svhost(testHost, 5901, L"deadbeef")) return 21;
+    if (fndfp(testHost, 5901) != L"deadbeef") return 22;
 
     st.cfg.quicks.push_back({L"极速测试", 3, 0, 1, false, false, false});
     svprfs(st.cfg);
@@ -2123,7 +2123,7 @@ int tstui(AppSt& st) {
     const auto& saved = prefs.hosts[static_cast<size_t>(prefs.selidx)];
     if (!saved.rdp || saved.port != 3389 || !saved.rd.tcp || saved.rd.display != L"1920x1080" ||
         saved.rd.pin != std::wstring(64, L'A') || apple.hosts.front().port != 5901) return 49;
-    creddel(L"10.1.1.99", 5901);
+    creddel(testHost, 5901);
 
     const auto bar = ui_widget_get_rect(st.chrome);
     const float scale = GetDpiForWindow(hwnd) / 96.0f;

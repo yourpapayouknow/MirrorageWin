@@ -82,10 +82,10 @@ struct RdpOpts {
 
 // 单个主机的连接档案。
 struct HostPrf {
-    std::wstring name = L"MacStudio";
-    std::wstring host = L"10.1.1.1";
+    std::wstring name = L"我的Mac";
+    std::wstring host;
     int port = 5900;
-    std::wstring user = L"mac";
+    std::wstring user;
     int sess = 0;       // 0=共享控制台 1=独立会话
     int bands = 0;      // 0=单条带 1=四条带
     int pxfmt = 0;      // 0=SDR420 1=444_8 2=444_10
