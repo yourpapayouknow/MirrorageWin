@@ -1,24 +1,94 @@
-# Mirrorage
+<div align="center">
 
-Mirrorage 是 Windows x64 原生远程桌面客户端，支持 Windows RDP 与 macOS 屏幕共享。GUI 启动 Rust 后端。RDP 使用 D3D11 硬件解码，可协商可靠 UDP。macOS 高性能串流使用 HEVC 硬解、原生 DXGI 呈现和系统音频。
+<img src="assets/readme-badge.png" alt="MirrorageWin 项目横幅" />
 
-## 构建
+# MirrorageWin
 
-需要 PowerShell 7、Visual Studio 2022 x64 C++ 工具、Windows SDK、CMake 3.25 或更高版本、Git 和 Rustup。项目通过 `rust-toolchain.toml` 固定 Rust 版本。GUI 依赖的源码随仓库提供。
+*连接 Windows RDP 与 macOS 屏幕共享的原生远程桌面客户端*
 
-在加载 MSVC x64 环境的 PowerShell 7 中，从仓库根目录运行。
+<img src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20x64-blue.svg?style=flat-square" alt="平台：Windows x64" />
+<img src="https://img.shields.io/badge/%E5%90%8E%E7%AB%AF-Rust-orange.svg?style=flat-square" alt="后端：Rust" />
+<img src="https://img.shields.io/badge/%E7%95%8C%E9%9D%A2-iwmeiUI-green.svg?style=flat-square" alt="界面：iwmeiUI" />
+
+</div>
+
+---
+
+在同一个界面里添加 Windows 和 Mac 主机。原生 GUI 负责连接与设置，Rust 后端处理会话、输入和串流。
+
+*Tips：GUI也是超低占用的。*
+
+## 功能特性
+
+| 连接 | 主要能力 |
+| --- | --- |
+| Windows RDP | D3D11 硬件解码、可靠 UDP 与 TCP 回退、动态分辨率与缩放、键鼠和系统快捷键、剪贴板、麦克风与本地磁盘重定向 |
+| macOS Apple VNC | Apple 高性能串流、HEVC 硬件解码、DXGI 呈现、系统音频、剪贴板与文件拖放 |
+
+## 快速开始
+
+将以下内容发送给代码助手。
+
+```text
+帮我安装这个仓库并打开 MirrorageWin，按 README 中的 Windows x64 步骤从源码构建。
+https://github.com/yourpapayouknow/MirrorageWin
+```
+
+## 传统开始
+
+被控电脑需要开启对应服务。Windows 开启**远程桌面**，Mac 开启**屏幕共享**。在本机的 MirrorageWin 中添加主机地址和账号，选择协议后进入桌面。
+
+### 从源码构建
+
+需要 Windows x64、PowerShell 7、Visual Studio 2022 C++ x64 构建工具、Windows SDK、Git、Rustup 和 CMake 3.25 或更新版本。Rust 工具链由 `rust-toolchain.toml` 固定。使用已加载 MSVC x64 环境的 PowerShell 7。
 
 ```powershell
+git clone https://github.com/yourpapayouknow/MirrorageWin.git
+Set-Location MirrorageWin
+
 cargo build --release --locked -p mirrorage-cli
 cmake -S gui -B build/gui -G "Visual Studio 17 2022" -A x64
 cmake --build build/gui --config Release
+
+New-Item -ItemType Directory -Path build/run -Force | Out-Null
+Copy-Item -LiteralPath 'target/release/mirrorage.exe', 'build/gui/Release/mirrorage-gui.exe' -Destination 'build/run'
+.\build\run\mirrorage-gui.exe
 ```
 
-将 `target/release/mirrorage.exe` 和 `build/gui/Release/mirrorage-gui.exe` 放在同一目录即可启动 GUI。第一次连接使用自签名证书的 RDP 主机时，核对弹窗中的 SHA-256 指纹，再选择是否信任。
+### 启用 Mac 高性能串流
 
-macOS 高性能串流另需桥接 DLL 和同一构建的 FFmpeg 运行库。参见 [D3D11 桥接构建](windows/nvdec/BUILD.md)。
+将 `mirrorage-nvdec-bridge.dll` 和同一次构建的 `avcodec-63.dll`、`avutil-61.dll` 放到 `build/run`。FFmpeg SDK 需包含 HEVC D3D11VA 与 AAC 解码。构建步骤见 [D3D11 硬解桥接](windows/nvdec/BUILD.md)。
 
-## 提交检查
+## 项目结构
+
+| 目录 | 内容 |
+| --- | --- |
+| `gui/` | Win32 原生界面，由 CMake 构建，负责主窗口、设置与连接流程 |
+| `cli/mirrorage/` | Rust 会话入口与命令行参数解析，产物为 `mirrorage.exe` |
+| `crates/mirrorage-session` | 会话调度：Apple 串流、RDP、音频、网络与事件 |
+| `crates/mirrorage-protocol` | Apple 屏幕共享协议：握手、认证、编码、输入与剪贴板 |
+| `crates/mirrorage-media` | RTP、SRTP、音频播放与码率控制 |
+| `crates/mirrorage-win` | Windows 平台对接：D3D11 呈现、剪贴板、拖放、输入与音频 |
+| `windows/nvdec/` | macOS 高性能串流的 D3D11 硬解桥接 |
+| `windows/ffmpeg/` | FFmpeg 兼容补丁 |
+| `vendor/` | 固定版本的上游源码与 UDP crate |
+
+## 日常使用
+
+- **共享 Windows 磁盘**　打开 **RDP 设置 → 共享本地磁盘**，填写需要共享的盘符，如 `C,D`。连接后，远端资源管理器的 **此电脑** 会按盘符列出它们，也可以在远端地址栏输入 `\\tsclient\C`。留空即可关闭磁盘共享。
+- **确认 RDP 证书**　首次连接使用自签名证书的主机时，核对弹窗中的 SHA-256 指纹后选择是否信任。
+- **退出会话**　按住 **Shift**，按一下 **Esc**，松开 **Esc** 后再按一下。
+
+## 常见问题
+
+> [!WARNING]
+> Mac 端的高性能串流依赖桥接 DLL 与 FFmpeg 运行库，三者必须来自同一次构建，否则连接会因解码器加载失败而中止。
+
+- **GUI 启动后立即退出**　确认 `mirrorage.exe` 与 `mirrorage-gui.exe` 位于同一目录。
+- **CMake 找不到编译器**　在已加载 MSVC x64 环境的 PowerShell 7 中执行构建。
+- **RDP 连接被拒绝**　检查被控端是否已开启远程桌面并放行 3389 端口。
+
+## 验证构建
 
 ```powershell
 cargo fmt --check
@@ -27,6 +97,3 @@ cargo test --locked --workspace
 ctest --test-dir build/gui -C Release --output-on-failure
 ```
 
-`gui/` 是原生界面，`cli/mirrorage/` 是 Rust 会话入口，`crates/` 包含协议、媒体与 Windows 平台代码，`windows/` 保存原生解码桥接和 FFmpeg 兼容补丁。
-
-依赖版本与来源见 [NOTICE.md](NOTICE.md)。
