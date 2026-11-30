@@ -1,0 +1,35 @@
+[package]
+name = "ironrdp-rdpeudp"
+version = "0.1.0"
+readme = "README.md"
+description = "RDP-UDP transport ([MS-RDPEUDP] and [MS-RDPEUDP2]) implementation for IronRDP"
+edition = "2024"
+rust-version = "1.94"
+license = "MIT OR Apache-2.0"
+homepage = "https://github.com/Devolutions/IronRDP"
+repository = "https://github.com/Devolutions/IronRDP"
+publish = false
+
+
+
+[lib]
+doctest = false
+# test = false # FIXME: turn off and keep tests in testsuite crates
+
+[features]
+# Matches `ironrdp-pdu` and `ironrdp-rdpeusb`: `no_std` unless a consumer asks
+# for `std`. The `alloc` crate is not optional here, because the variable-length
+# payloads this protocol carries are heap-allocated, so there is no useful build
+# without it and no `alloc` feature is offered.
+default = []
+std = ["ironrdp-core/std", "ironrdp-error/std"]
+# Structure-aware fuzzing support, mirroring `ironrdp-pdu`.
+# `arbitrary` needs the standard library, so structure-aware fuzzing implies `std`.
+arbitrary = ["dep:arbitrary", "std", "bitflags/arbitrary"]
+
+[dependencies]
+arbitrary = { version = "1", features = ["derive"], optional = true }
+ironrdp-core = { git = "https://github.com/Devolutions/IronRDP", rev = "814816c0dd61f7dd3a1833240368ffcd057b1acb", features = ["alloc"] } # public
+ironrdp-error = { git = "https://github.com/Devolutions/IronRDP", rev = "814816c0dd61f7dd3a1833240368ffcd057b1acb", features = ["alloc"] } # public
+bitflags = "2.11" # public
+tracing = { version = "0.1", features = ["log"] }

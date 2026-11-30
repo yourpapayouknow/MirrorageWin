@@ -1,0 +1,50 @@
+[package]
+name = "mirrorage-cli"
+description = "Mirrorage Rust 后端命令行入口"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mirrorage"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+bzip2-rs.workspace = true
+clap.workspace = true
+crossbeam-channel.workspace = true
+flate2.workspace = true
+image.workspace = true
+ironrdp = { git = "https://github.com/Devolutions/IronRDP", rev = "814816c0dd61f7dd3a1833240368ffcd057b1acb", features = ["connector", "session", "graphics", "input", "dvc", "svc", "cliprdr", "rdpdr", "rdpsnd", "displaycontrol", "rdpei"] }
+ironrdp-cliprdr-native = { git = "https://github.com/Devolutions/IronRDP", rev = "814816c0dd61f7dd3a1833240368ffcd057b1acb" }
+ironrdp-egfx = { git = "https://github.com/Devolutions/IronRDP", rev = "814816c0dd61f7dd3a1833240368ffcd057b1acb" }
+ironrdp-rdpdr-native = { git = "https://github.com/Devolutions/IronRDP", rev = "814816c0dd61f7dd3a1833240368ffcd057b1acb" }
+ironrdp-rdpsnd-native = { git = "https://github.com/Devolutions/IronRDP", rev = "814816c0dd61f7dd3a1833240368ffcd057b1acb", features = ["capture"] }
+ironrdp-rdpeai = { git = "https://github.com/Devolutions/IronRDP", rev = "814816c0dd61f7dd3a1833240368ffcd057b1acb" }
+ironrdp-rdpeudp-tokio = { path = "../../vendor/ironrdp-rdpeudp-tokio", features = ["rustls-ring"] }
+ironrdp-rdpemt = { git = "https://github.com/Devolutions/IronRDP", rev = "814816c0dd61f7dd3a1833240368ffcd057b1acb" }
+ironrdp-tls = { git = "https://github.com/Devolutions/IronRDP", rev = "814816c0dd61f7dd3a1833240368ffcd057b1acb", features = ["rustls-ring"] }
+ironrdp-tokio = { git = "https://github.com/Devolutions/IronRDP", rev = "814816c0dd61f7dd3a1833240368ffcd057b1acb" }
+tokio = { version = "1.52", features = ["rt", "net", "time", "sync", "macros"] }
+lzma-rs.workspace = true
+mirrorage-core.workspace = true
+mirrorage-media.workspace = true
+mirrorage-protocol.workspace = true
+mirrorage-session.workspace = true
+mirrorage-win.workspace = true
+plist.workspace = true
+rand.workspace = true
+resvg.workspace = true
+ruzstd.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sevenz-rust2.workspace = true
+tar.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true

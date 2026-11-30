@@ -1,0 +1,7 @@
+/build/
+/target/
+/gui/build/
+/gui/out/
+/history/
+*.local.ps1
+*.log

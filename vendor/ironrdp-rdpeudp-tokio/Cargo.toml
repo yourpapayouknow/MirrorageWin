@@ -1,0 +1,55 @@
+[package]
+name = "ironrdp-rdpeudp-tokio"
+version = "0.2.0"
+readme = "README.md"
+description = "Tokio driver wiring RDP-UDP, TLS and the multitransport tunnel into a usable transport"
+edition = "2024"
+rust-version = "1.94"
+license = "MIT OR Apache-2.0"
+homepage = "https://github.com/Devolutions/IronRDP"
+repository = "https://github.com/Devolutions/IronRDP"
+publish = false
+
+
+
+[lib]
+doctest = false
+
+[features]
+# No default: matches `ironrdp-tls`'s own stance. Consumers must select one
+# of these features or install a process-default CryptoProvider before
+# `ClientConfig::builder()` is called.
+rustls-aws-lc-rs = ["tokio-rustls/aws_lc_rs"]
+rustls-ring = ["tokio-rustls/ring"]
+# `src/stun.rs` remains un-gated and dependency-free so default builds do not
+# pull in `webrtc-ice`/`stun`. Enabling `ice` pulls `webrtc-util` 0.17 and
+# `webrtc-mdns` 0.17, which transitively depend on `nix` 0.26 and `socket2` 0.5
+# alongside the workspace's newer major versions until upstream `webrtc-rs`
+# updates its dependencies.
+ice = ["dep:webrtc-ice", "dep:webrtc-util"]
+
+[dependencies]
+ironrdp-async = { git = "https://github.com/Devolutions/IronRDP", rev = "814816c0dd61f7dd3a1833240368ffcd057b1acb" } # public
+ironrdp-core = { git = "https://github.com/Devolutions/IronRDP", rev = "814816c0dd61f7dd3a1833240368ffcd057b1acb", features = ["std"] } # public
+ironrdp-error = { git = "https://github.com/Devolutions/IronRDP", rev = "814816c0dd61f7dd3a1833240368ffcd057b1acb" } # public
+ironrdp-pdu = { git = "https://github.com/Devolutions/IronRDP", rev = "814816c0dd61f7dd3a1833240368ffcd057b1acb", features = ["std"] } # public
+ironrdp-rdpemt = { git = "https://github.com/Devolutions/IronRDP", rev = "814816c0dd61f7dd3a1833240368ffcd057b1acb", features = ["std"] } # public
+ironrdp-rdpeudp = { path = "../ironrdp-rdpeudp", features = ["std"] } # public
+ironrdp-tls = { git = "https://github.com/Devolutions/IronRDP", rev = "814816c0dd61f7dd3a1833240368ffcd057b1acb", default-features = false, features = ["rustls-verifier"] } # public
+bytes = "1"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] } # public
+sha2 = "0.10"
+# Mirrors `ironrdp-tls`: rustls is reached through `tokio_rustls::rustls` rather
+# than declared separately. The crypto provider is not bundled, so the process
+# default must be installed before connecting.
+tokio-rustls = { version = "0.26", default-features = false, features = ["logging", "tls12"] } # public
+tracing = { version = "0.1", features = ["log"] }
+webrtc-ice = { version = "0.17.2", optional = true }
+webrtc-util = { version = "0.17.1", default-features = false, features = ["conn"], optional = true }
+
+[dev-dependencies]
+proptest = "1"
+rcgen = "0.14"
+rstest = "0.26"
+turn = "0.17.2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
