@@ -369,6 +369,7 @@ fn view(
                     continue;
                 }
                 match event {
+                    WindowEvent::Close => return Ok(()),
                     WindowEvent::Resize { .. } | WindowEvent::Dpi => {
                         let (width, height) = window.size()?;
                         if width == 0 || height == 0 {

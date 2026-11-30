@@ -161,7 +161,8 @@ struct WindowContext {
     buttons: u32,
     held_keys: Vec<(u32, bool, u8)>,
     display_key: bool,
-    quit_key: u32,
+    quit_armed: bool,
+    quit_esc_down: bool,
     gestures: Option<Gestures>,
     raw_touch: bool,
     last_pointer: (i32, i32),
@@ -245,7 +246,8 @@ impl Window {
             buttons: 0,
             held_keys: Vec::new(),
             display_key: false,
-            quit_key: 0,
+            quit_armed: false,
+            quit_esc_down: false,
             gestures: None,
             raw_touch: false,
             last_pointer: (0, 0),
@@ -925,6 +927,8 @@ unsafe extern "system" fn wndproc(
                 }
                 WM_KILLFOCUS => {
                     context.display_key = false;
+                    context.quit_armed = false;
+                    context.quit_esc_down = false;
                     if context.raw_touch {
                         emit(context, WindowEvent::TouchCancel);
                     }
@@ -1051,14 +1055,20 @@ fn handle_key_event(
             return true;
         }
     }
-    if down && key.0 == u32::from(VK_ESCAPE.0) && !context.held_keys.contains(&key) && shift_down {
-        // Shift 按住时连按两次 Esc 退出串流（无论是否捕获系统快捷键）。
-        if context.quit_key == 1 {
-            emit(context, WindowEvent::Close);
+    if virtual_key == u32::from(VK_ESCAPE.0) {
+        if context.quit_esc_down {
+            context.quit_esc_down = down;
             return true;
         }
-        context.quit_key = 1;
-        return true;
+        // Shift 加两次独立的 Esc 按键退出串流。
+        if down && shift_down && !context.held_keys.contains(&key) {
+            context.quit_esc_down = true;
+            context.quit_armed = !context.quit_armed;
+            if !context.quit_armed {
+                emit(context, WindowEvent::Close);
+            }
+            return true;
+        }
     }
     if down {
         if !context.held_keys.contains(&key) {
@@ -1067,7 +1077,7 @@ fn handle_key_event(
     } else {
         context.held_keys.retain(|held| *held != key);
         if key.0 == u32::from(VK_SHIFT.0) {
-            context.quit_key = 0;
+            context.quit_armed = false;
         }
     }
     emit(
@@ -1139,10 +1149,48 @@ mod tests {
 
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::{CreateEventW, SetEvent};
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardState, SetKeyboardState};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetKeyboardState, SetKeyboardState, VIRTUAL_KEY,
+    };
     use windows::Win32::UI::WindowsAndMessaging::SendMessageW;
 
     use super::*;
+
+    /// 验证退出需要两次 Esc，长按和失焦都不会触发退出。
+    #[test]
+    fn quit_esc() {
+        let exits = Rc::new(Cell::new(0));
+        let sink = exits.clone();
+        let window = Window::create("Mirrorage exit test", 160, 120, move |event| {
+            if event == WindowEvent::Close {
+                sink.set(sink.get() + 1);
+            }
+        })
+        .expect("创建测试窗口");
+        let key = |message, vk: VIRTUAL_KEY, scan: u8| unsafe {
+            SendMessageW(
+                window.hwnd(),
+                message,
+                Some(WPARAM(usize::from(vk.0))),
+                Some(LPARAM(isize::from(scan) << 16)),
+            );
+        };
+        key(WM_KEYDOWN, VK_SHIFT, 0x2a);
+        key(WM_KEYDOWN, VK_ESCAPE, 1);
+        key(WM_KEYDOWN, VK_ESCAPE, 1);
+        key(WM_KEYUP, VK_ESCAPE, 1);
+        assert_eq!(exits.get(), 0);
+
+        unsafe { SendMessageW(window.hwnd(), WM_KILLFOCUS, None, None) };
+        key(WM_KEYDOWN, VK_SHIFT, 0x2a);
+        key(WM_KEYDOWN, VK_ESCAPE, 1);
+        key(WM_KEYUP, VK_ESCAPE, 1);
+        assert_eq!(exits.get(), 0);
+        key(WM_KEYDOWN, VK_ESCAPE, 1);
+        key(WM_KEYDOWN, VK_ESCAPE, 1);
+        key(WM_KEYUP, VK_ESCAPE, 1);
+        assert_eq!(exits.get(), 1);
+    }
 
     /// 验证焦点消息携带当前锁定键位图。
     #[test]
