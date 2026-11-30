@@ -1,6 +1,7 @@
 //! Rust RDP 命令行入口、会话和窗口事件。
 
 use std::cell::RefCell;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,7 +36,10 @@ use ironrdp::session::{ActiveStageBuilder, ActiveStageOutput, encode_fastpath_in
 use ironrdp::svc::{ChannelFlags, SvcMessage};
 use ironrdp_cliprdr_native::WinClipboard;
 use ironrdp_egfx::pdu::{FrameAcknowledgePdu, GfxPdu};
-use ironrdp_rdpdr_native::{RedirectedDrive, WindowsRdpdrBackendFactory};
+use ironrdp_rdpdr_native::{
+    LogicalDrive, LogicalDriveSelection, LogicalDriveSet, RedirectedDrive,
+    WindowsRdpdrBackendFactory,
+};
 use ironrdp_rdpsnd_native::cpal::RdpsndBackend;
 use ironrdp_tls::{CertificateValidation, CertificateValidationCallback};
 use ironrdp_tokio::{FramedWrite, TokioFramed};
@@ -135,16 +139,7 @@ pub(crate) fn run(options: &Options, port: u16) -> Result<()> {
                 .get(&format!("{host}:{port}"))
                 .and_then(|value| prspin(value).ok())
         });
-    let drive = options
-        .rdp_drive
-        .as_ref()
-        .map(|root| {
-            let root = std::path::absolute(root)?;
-            anyhow::Ok(WindowsRdpdrBackendFactory::new(RedirectedDrive::new(
-                1, "Share", root, false,
-            )?))
-        })
-        .transpose()?;
+    let drive = options.rdp_drive.as_deref().map(mkrdpdr).transpose()?;
 
     let _ = mirrorage_win::window::enable_per_monitor_dpi();
     let retries = options.retries;
@@ -172,6 +167,47 @@ pub(crate) fn run(options: &Options, port: u16) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// 解析单个盘符、盘符列表和浏览器返回的磁盘根目录。
+fn drv_set(value: &str) -> Option<LogicalDriveSet> {
+    value
+        .split([',', '，'])
+        .map(|part| match part.trim().as_bytes() {
+            [letter] | [letter, b':'] | [letter, b':', b'\\' | b'/'] => {
+                LogicalDrive::from_letter(char::from(*letter))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// 注册选定盘符或沿用原有单目录映射。
+fn mkrdpdr(path: &Path) -> Result<WindowsRdpdrBackendFactory> {
+    // 已存在的相对目录继续按原范围共享。
+    if let Some(selected) = path.to_str().and_then(drv_set)
+        && (path.is_absolute() || !path.is_dir())
+    {
+        let mapped = LogicalDriveSelection::new(selected).mapped();
+        let missing = selected.difference(mapped);
+        ensure!(
+            missing.is_empty(),
+            "RDP 本地盘符不可用: {}",
+            missing
+                .iter()
+                .map(|drive| drive.letter())
+                .collect::<String>()
+        );
+        return Ok(WindowsRdpdrBackendFactory::from_drives(
+            mapped.iter().map(LogicalDrive::redirected_drive).collect(),
+        )?);
+    }
+
+    let root = std::path::absolute(path)?;
+    ensure!(root.is_dir(), "RDP 共享目录不存在: {}", root.display());
+    Ok(WindowsRdpdrBackendFactory::new(RedirectedDrive::new(
+        1, "Share", root, false,
+    )?))
 }
 
 /// 初始化窗口及 GPU，并把网络和图形处理分配到各自的线程。
@@ -811,8 +847,8 @@ async fn link(
     let drive_enabled = drive.is_some();
     if let Some(drive) = drive {
         let ids = drive.initial_drives();
-        let channel =
-            Rdpdr::new(Box::new(drive.build()), "Mirrorage".into()).with_drives(Some(ids));
+        let computer = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Mirrorage".into());
+        let channel = Rdpdr::new(Box::new(drive.build()), computer).with_drives(Some(ids));
         connector.attach_static_channel(channel);
     }
 
@@ -1219,6 +1255,32 @@ fn config(user: &str, pass: &str, width: u32, height: u32) -> Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 盘符列表生成原生盘符名，旧目录保持 Share。
+    #[test]
+    fn rdp_drives() {
+        let selected = drv_set(r"d， C:\, D:, f").unwrap();
+        assert_eq!(
+            selected
+                .iter()
+                .map(LogicalDrive::letter)
+                .collect::<String>(),
+            "CDF"
+        );
+        assert!(drv_set(r"C:\Share Test,D").is_none());
+        assert!(drv_set("C,,D").is_none());
+
+        let system = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        let root = format!("{system}\\");
+        let factory = mkrdpdr(Path::new(&root)).unwrap();
+        let drive = LogicalDrive::from_letter(system.chars().next().unwrap()).unwrap();
+        assert_eq!(
+            factory.initial_drives(),
+            vec![(drive.device_id(), drive.display_name())]
+        );
+        let factory = mkrdpdr(&std::env::temp_dir()).unwrap();
+        assert_eq!(factory.initial_drives(), vec![(1, "Share".into())]);
+    }
 
     /// 校验 RDP 指纹的常用格式及非法字符。
     #[test]

@@ -139,8 +139,13 @@ pub struct Options {
     /// 使用 Rust RDP 客户端和 AVC 硬件解码。
     #[arg(long, conflicts_with_all = ["input", "no_media", "download", "import_cursor_theme"])]
     pub rdp: bool,
-    /// 重定向一个本地目录为远端资源管理器中的 Share。
-    #[arg(long, requires = "rdp", value_name = "DIR", conflicts_with = "probe")]
+    /// 重定向本地盘符（如 C,D）或一个目录（Share）。
+    #[arg(
+        long,
+        requires = "rdp",
+        value_name = "DRIVES_OR_DIR",
+        conflicts_with = "probe"
+    )]
     pub rdp_drive: Option<PathBuf>,
     /// 允许 RDP 会话使用本地麦克风。
     #[arg(long, requires = "rdp", conflicts_with_all = ["probe", "observe"])]

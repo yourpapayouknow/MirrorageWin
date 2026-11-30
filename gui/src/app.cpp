@@ -1518,8 +1518,8 @@ UiWidget bldp4(AppSt& st) {
     row(rdp, ico::kTools, L"音频输出设备", st.rd.audio, L"选择Windows播放端点");
     st.rd.clipboard = toggle(rdp, ico::kCopy, L"剪贴板重定向", L"允许在两端同步剪贴板");
     st.rd.mic = toggle(rdp, ico::kTools, L"麦克风重定向", L"允许远端会话访问本机麦克风");
-    pathrow(rdp, L"本地共享目录", st.rd.drive, st.rd.browse, L"留空关闭",
-            L"所选目录以Share映射至远端资源管理器");
+    pathrow(rdp, L"共享本地磁盘", st.rd.drive, st.rd.browse, L"C,D,F",
+            L"填写须共享的盘符，用逗号分隔。选盘根目录共享整盘，选子目录仍映射为Share。留空关闭。");
     st.rd.observe = toggle(rdp, ico::kEyeOff, L"仅观看", L"关闭键鼠输入和交互重定向");
     st.rd.capture = toggle(rdp, ico::kKbd, L"转发系统快捷键", L"仅在无边框或独占全屏的可控会话中可用");
     st.rd.swap = toggle(rdp, ico::kKbd, L"交换Win与Alt", L"需要开启系统快捷键转发");
@@ -1857,7 +1857,7 @@ void wireev(AppSt& st) {
         else if (btn == state.bdll) { dst = state.indll; ttl = L"选择 mirrorage-nvdec-bridge.dll"; }
         else if (btn == state.boff) { dst = state.inoff; ttl = L"选择离线测试码流"; }
         else if (btn == state.bcthm) { dst = state.incthm; fld = true; ttl = L"选择含theme.json的主题目录"; }
-        else if (btn == state.rd.browse) { dst = state.rd.drive; fld = true; ttl = L"选择RDP共享目录"; }
+        else if (btn == state.rd.browse) { dst = state.rd.drive; fld = true; ttl = L"选择要共享的磁盘根目录或文件夹"; }
         if (!dst) return;
         const auto path = brwsdlg(static_cast<HWND>(ui_window_hwnd(state.win)), fld, ttl);
         if (!path.empty()) {

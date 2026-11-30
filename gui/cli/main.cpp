@@ -101,6 +101,8 @@ int cliself() {
     host.rd.pin.clear();
     if (!has(bldlive(cfg, host, L"", L""), L"--rdp-confirm-fingerprint") ||
         has(bldprb(host), L"--rdp-confirm-fingerprint") || has(standard, L"--rdp-confirm-fingerprint")) return 14;
+    host.rd.drive = L"C,D,F,L";
+    if (!vldlive(host).empty() || !has(bldlive(cfg, host, L"", L""), L"--rdp-drive C,D,F,L")) return 16;
     host.rd.observe = true;
     const auto view = bldlive(cfg, host, L"", L"");
     if (!vldlive(host).empty() || !has(view, L"--observe") || has(view, L"--rdp-drive") ||

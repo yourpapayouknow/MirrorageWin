@@ -304,9 +304,6 @@ std::wstring vldlive(const HostPrf& prf) {
             if (hex.size() != 64 || hex.find_first_not_of(L"0123456789ABCDEFabcdef") != std::wstring::npos)
                 return L"RDP证书指纹须为64位SHA-256十六进制";
         }
-        std::error_code ec;
-        if (!r.observe && !r.drive.empty() && !std::filesystem::is_directory(r.drive, ec))
-            return L"RDP共享目录不存在";
         return {};
     }
     if (prf.dispsrc == DISP_ID && !uintval(prf.dispid, false)) return L"请输入有效的显示器ID";
