@@ -1,7 +1,7 @@
 //! 视频重排时钟。
 
-pub(super) const MIN_WAIT_MS: u64 = 100;
-const MAX_WAIT_US: i64 = 500_000;
+pub(super) const MIN_WAIT_MS: u64 = 25;
+const MAX_WAIT_US: i64 = 150_000;
 const DISPLAY_US: i64 = 4_000;
 const WINDOW_US: i64 = 2_000_000;
 const ALLOWANCE_US: i64 = 4_000;
@@ -84,12 +84,12 @@ mod tests {
     #[test]
     fn rtp_ddln() {
         let mut clock = PlayoutClock::default();
-        assert!(!clock.exprd(100, 0, false, 499));
-        assert!(clock.exprd(100, 0, false, 500));
-        assert!(clock.exprd(100, 0, true, 100));
+        assert!(!clock.exprd(100, 0, false, 149));
+        assert!(clock.exprd(100, 0, false, 150));
+        assert!(clock.exprd(100, 0, true, 25));
         clock.nt(i64::from(u32::MAX) - 1_199, 0);
-        assert!(!clock.exprd(3600, 0, true, 203));
-        assert!(clock.exprd(3600, 0, true, 212));
-        assert!(clock.exprd(24_000, 0, true, 500));
+        assert!(!clock.exprd(3600, 0, true, 149));
+        assert!(clock.exprd(3600, 0, true, 150));
+        assert!(clock.exprd(24_000, 0, true, 150));
     }
 }

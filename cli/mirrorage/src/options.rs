@@ -50,6 +50,29 @@ pub enum VideoRate {
     Fps60 = 60,
 }
 
+/// Apple 媒体流编码策略。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+pub enum StreamMode {
+    /// 自动（单条带选 Nearby，多条带选 RemoteDesktop）。
+    #[default]
+    Auto,
+    /// 远程桌面自适应（支持跨网/无线低码率）。
+    Remote,
+    /// 近场高码率（锁定 20~40 Mbps）。
+    Nearby,
+}
+
+impl StreamMode {
+    /// 转换为协议层视频模式。
+    pub(crate) const fn to_protocol(self) -> mirrorage_protocol::VideoMode {
+        match self {
+            Self::Auto => mirrorage_protocol::VideoMode::Automatic,
+            Self::Remote => mirrorage_protocol::VideoMode::RemoteDesktop,
+            Self::Nearby => mirrorage_protocol::VideoMode::Nearby,
+        }
+    }
+}
+
 /// 交换链渲染比例。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
 pub enum RenderScale {
@@ -306,6 +329,15 @@ pub struct Options {
     /// 请求 HDR reference 模式（配合 4:4:4 10-bit）。
     #[arg(long)]
     pub hdr: bool,
+    /// 在桌面右上角显示性能监控叠加层。
+    #[arg(long = "perf-overlay")]
+    pub perf_overlay: bool,
+    /// Apple 媒体流编码模式。
+    #[arg(long = "video-mode", value_enum, default_value = "auto", conflicts_with_all = ["no_media", "probe", "input", "download"])]
+    pub video_mode: StreamMode,
+    /// Apple 媒体流最大码率（Mbps，5~60）。
+    #[arg(long = "max-bitrate", value_parser = clap::value_parser!(u32).range(5..=60), value_name = "MBPS", conflicts_with_all = ["no_media", "probe", "input", "download"])]
+    pub max_bitrate: Option<u32>,
 }
 
 impl Options {
@@ -335,6 +367,9 @@ impl Options {
             || (self.no_media || self.input.is_some() || self.probe) && self.bands != 1
         {
             bail!("高性能会话的 --bands 支持 1 或 4");
+        }
+        if self.video_mode == StreamMode::Nearby && self.bands != 1 {
+            bail!("--video-mode nearby 只支持 --bands 1");
         }
         if self.input.is_none() && self.decode_only {
             bail!("--decode-only 仅用于离线输入");

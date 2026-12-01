@@ -103,6 +103,8 @@ struct HostPrf {
     int dispsrc = DISP_FOLLOW;
     int vscale = VSCL_ONE;
     int maxfps = 0;
+    int vmode = 0;      // 0=自动 1=远程自适应 2=近场高码率
+    int maxbr = 0;      // 0=默认 1=10 2=15 3=20 4=30 5=40 Mbps
     std::wstring virtsz;
     std::wstring dispid;
     std::wstring encscale = L"1.0";
@@ -137,6 +139,7 @@ struct AppCfg {
     bool altswap = false;
     int curstyl = 0;    // 0=Mac传来的光标 1=主题 2=Windows系统光标
     bool syncvideo = false;
+    bool perfovl = false;
     std::wstring curtheme;
     std::wstring auddev;
     std::wstring rustexe;
@@ -189,6 +192,7 @@ struct SessCtx {
     std::thread reader;
     std::atomic<bool> running{false};
     std::atomic<bool> stopping{false};
+    std::atomic<bool> connecting{false};
     bool isdnld = false;
 };
 

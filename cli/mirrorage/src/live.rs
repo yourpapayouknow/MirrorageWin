@@ -31,10 +31,12 @@ use mirrorage_session::{
 use mirrorage_win::drop_source::{DragCancel, drg_out};
 use mirrorage_win::keysym::keysym_for_key;
 use mirrorage_win::{
-    AudioPlayer, Codec, ColorSpace, FileDrag, FramePresenter, RenderSession, Renderer,
-    SystemCursor, Window, WindowEvent,
+    AudioPlayer, Codec, ColorSpace, FileDrag, FramePresenter, HudTone, PerfHud, RenderSession,
+    Renderer, SystemCursor, Window, WindowEvent,
 };
 use rand::{RngCore, rngs::OsRng};
+
+use crate::perf_hud::{PerfMonitor, SampleInput};
 
 use crate::standard_cursor::StandardCursor;
 use crate::trust::{self, prsfpr};
@@ -53,14 +55,17 @@ const APPLE_TOUCH_ENABLED: bool = false;
 /// 连接、协商媒体并在窗口中呈现。
 pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
     let dll = options.dll.as_deref().filter(|_| !options.no_media);
-    if options.bands > 1
+    let mut preloaded_renderer = if options.bands > 1
         && let Some(dll) = dll
-        && !Renderer::load(dll)
-            .context("检查多条带渲染 DLL")?
-            .has_bands()
     {
-        bail!("--bands 4 需要带多条带接口的渲染 DLL");
-    }
+        let loader = Renderer::load(dll).context("检查多条带渲染 DLL")?;
+        if !loader.has_bands() {
+            bail!("--bands 4 需要带多条带接口的渲染 DLL");
+        }
+        Some(loader)
+    } else {
+        None
+    };
     let mut display = match (options.display.as_deref(), options.encode_scale) {
         (Some(value), _) => Some(parse_virtual_display(
             value,
@@ -122,6 +127,7 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
         session.encodings = quality.encs();
     }
 
+    println!("[阶段] 正在连接主机...");
     let mut client = connect_with_trust(&session, trusted_fingerprint, trust::confirm)
         .context("连接 Apple 屏幕共享")?;
     if options.download.is_some() && !*downloaded {
@@ -209,11 +215,15 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
     let offer_options = OfferOptions {
         cursor_in_video,
         maximum_frame_rate: options.max_fps.map_or(0, |rate| rate as u32),
+        maximum_bitrate: options
+            .max_bitrate
+            .map_or(0, |mbps| u64::from(mbps) * 1_000_000),
         fps60: matches!(options.max_fps, Some(VideoRate::Fps60)),
         pixel_formats: options.pixel_formats,
         hdr: options.hdr,
         audio: audio.is_some(),
         tiles_per_frame: options.bands,
+        video_mode: options.video_mode.to_protocol(),
         ..OfferOptions::default()
     };
     let offer = Offer::new(offer_options.clone()).context("构建媒体 Offer")?;
@@ -228,6 +238,7 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
         println!("已跳过媒体流，使用标准画面");
         None
     } else {
+        println!("[阶段] 正在协商媒体流...");
         match client.start_media_stream(&mut coord) {
             Ok(session) => {
                 println!(
@@ -282,6 +293,18 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
         },
     )
     .context("创建窗口")?;
+    println!("[阶段] 桌面窗口已就绪");
+    let mut perf_hud = if options.perf_overlay {
+        match PerfHud::create(window.hwnd()) {
+            Ok(hud) => Some(hud),
+            Err(error) => {
+                eprintln!("创建性能叠加层失败: {error}");
+                None
+            }
+        }
+    } else {
+        None
+    };
     let mut theme_cursors: HashMap<String, SystemCursor> = HashMap::new();
     if local_cursor || standard_mode {
         if !standard_mode && cursor_style == CursorStyle::Default {
@@ -477,6 +500,13 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
     let mut decode_errors = 0_u64;
     let mut decoded_frames = 0_u64;
     let mut prior_presents = 0_u64;
+    let mut perf_monitor = PerfMonitor::new();
+    let mut next_hud_sample = Duration::from_secs(1);
+    let mut hud_udp_packets: Option<(u64, u64)> = None;
+    let mut hud_video_bytes = 0_u64;
+    let mut hud_video_losses = 0_u64;
+    let mut hud_rtt_ms: Option<f64> = None;
+    let mut first_present_reported = false;
 
     if options.capture_system_keys {
         window.set_capture_system_keys(true);
@@ -1115,8 +1145,11 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                         prior_presents += render.presented();
                     }
                     let dll = dll.context("高性能画面需要渲染 DLL")?;
-                    let loader =
-                        Renderer::load(dll).with_context(|| format!("加载 {}", dll.display()))?;
+                    let loader = match preloaded_renderer.take() {
+                        Some(loader) => loader,
+                        None => Renderer::load(dll)
+                            .with_context(|| format!("加载 {}", dll.display()))?,
+                    };
                     let render = loader
                         .opn_bands(
                             window.hwnd(),
@@ -1163,6 +1196,8 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                         );
                     }
                     if let Some(renderer) = &renderer {
+                        let arrival = Instant::now();
+                        perf_monitor.record_ready(unit.first_ms.map(|ms| ms as f64));
                         if probe {
                             let stream = unit.sender_time.map_or(0, |time| time.raw());
                             println!("probe_stream,v,{},{stream}", mirrorage_win::qpc_now());
@@ -1178,7 +1213,17 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                             ));
                         }
                         match psh_frame(renderer, &unit) {
-                            Ok(count) => decoded_frames += count.max(0) as u64,
+                            Ok(count) => {
+                                let count_u64 = count.max(0) as u64;
+                                decoded_frames += count_u64;
+                                if count > 0 {
+                                    perf_monitor.record_present(arrival, Instant::now());
+                                    if !first_present_reported {
+                                        first_present_reported = true;
+                                        println!("[阶段] 首帧已呈现");
+                                    }
+                                }
+                            }
                             Err(error) => {
                                 decode_errors += 1;
                                 if decode_errors <= 3 {
@@ -1189,6 +1234,12 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                     }
                 }
                 MediaEvent::Stats(stats) => {
+                    let received = u64::from(stats.received);
+                    let lost = stats.lost.max(0) as u64;
+                    hud_udp_packets = Some((received, received + lost));
+                    hud_video_bytes = stats.video_bytes;
+                    hud_video_losses = lost;
+                    hud_rtt_ms = stats.rtt_ms.map(|ms| ms as f64);
                     println!(
                         "统计: 收包={} 丢包={} 损坏={} 同步={} FIR={} RCTL={} 队列丢弃={} AU={} 解码={} 上屏={} 失败={} 视频负载字节={} 往返={:?}ms{}",
                         stats.received,
@@ -1273,6 +1324,34 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
             download_result = download::done(worker).map(|()| *downloaded = true);
             if download_result.is_err() {
                 break 'run;
+            }
+        }
+        if let Some(hud) = &mut perf_hud {
+            hud.sync_bounds();
+            if started.elapsed() >= next_hud_sample {
+                while started.elapsed() >= next_hud_sample {
+                    next_hud_sample += Duration::from_secs(1);
+                }
+                let tcp = mirrorage_win::tcp_stats_raw(control_socket);
+                let tcp_bytes = tcp.map_or(0, |s| s.bytes_in);
+                let tcp_rtt_ms = tcp.map(|s| f64::from(s.rtt_us) / 1000.0);
+                let snapshot = perf_monitor.sample(SampleInput {
+                    protocol: if standard_mode { "VNC" } else { "Apple VNC" },
+                    protocol_tone: if standard_mode {
+                        HudTone::Warn
+                    } else {
+                        HudTone::Good
+                    },
+                    codec: if standard_mode { "Raw" } else { "HEVC" },
+                    remote_label: "Assemble",
+                    resolution: (remote_width, remote_height),
+                    total_bytes: hud_video_bytes + tcp_bytes,
+                    rtt_ms: hud_rtt_ms.or(tcp_rtt_ms),
+                    udp_packets: if standard_mode { None } else { hud_udp_packets },
+                    video_losses: hud_video_losses,
+                    is_video: !standard_mode,
+                });
+                hud.update(&snapshot);
             }
         }
         // 等待窗口消息或媒体期限。

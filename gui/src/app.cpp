@@ -14,6 +14,8 @@ constexpr const wchar_t* kCurStyleOpts[] = {L"跟随Mac", L"内置主题", L"系
 constexpr const wchar_t* kDispSrcOpts[] = {L"跟随Mac", L"现有显示器", L"新建虚拟屏"};
 constexpr const wchar_t* kVscaleOpts[] = {L"0.5x（省带宽）", L"0.8x（均衡）", L"1.0x（清晰）", L"2x（HiDPI）"};
 constexpr const wchar_t* kFpsOpts[] = {L"自动", L"30fps", L"60fps"};
+constexpr const wchar_t* kVmodeOpts[] = {L"自动", L"远程自适应", L"近场高码率"};
+constexpr const wchar_t* kMaxBrOpts[] = {L"默认", L"10Mbps", L"15Mbps", L"20Mbps", L"30Mbps", L"40Mbps"};
 constexpr const wchar_t* kProtocol[] = {L"AppleVNC", L"RDP"};
 constexpr const wchar_t* kRdpSizing[] = {L"动态分辨率", L"等比适配", L"原始大小（可滚动）"};
 enum SetTab { SET_DISP, SET_INTER, SET_AUDIO, SET_XFER, SET_SEC, SET_RDP, SET_LOG, SET_COUNT };
@@ -118,6 +120,8 @@ struct AppSt {
     UiWidget cmchan = 0;
     UiWidget cmband = 0;
     UiWidget cmfmt = 0;
+    UiWidget cmvmode = 0;
+    UiWidget cmmaxbr = 0;
     UiWidget cmsess = 0;
     UiWidget cmdsrc = 0;
     UiWidget cmvsc = 0;
@@ -140,6 +144,7 @@ struct AppSt {
     UiWidget bcurimp = 0;
     UiWidget cmaud = 0;
     UiWidget tgsyncv = 0;
+    UiWidget tgperf = 0;
 
     UiWidget tgmin = 0;
     UiWidget tgclip = 0;
@@ -200,6 +205,8 @@ struct AppSt {
     std::wstring seshost;
     int sesport = 0;
     bool sesRdp = false;
+    bool sesAutoMin = false;
+    std::wstring sesStage;
     bool loading = false;
     std::vector<std::wstring> logs;
 };
@@ -294,10 +301,16 @@ void updsum(AppSt& st) {
     if (st.settitle) ui_label_set_text(st.settitle, p.rdp ? L"RDP设置" : L"AppleVNC设置");
     if (st.sethost) ui_label_set_text(st.sethost, (L"当前主机 · " + p.name).c_str());
     if (st.bconn) {
-        ui_label_set_text(st.bconn, st.sess.running.load() ? L"停止会话" : L"进入桌面");
+        const wchar_t* btnTxt = L"进入桌面";
+        if (st.sess.running.load()) {
+            btnTxt = st.sess.connecting.load() && !st.sesStage.empty() ? st.sesStage.c_str() : L"停止会话";
+        }
+        ui_label_set_text(st.bconn, btnTxt);
     }
 
-    const std::wstring eng = st.cfg.rustexe.empty() ? L"后端未定位" : L"后端就绪";
+    const std::wstring eng = st.sess.running.load() && st.sess.connecting.load() && !st.sesStage.empty()
+                                 ? st.sesStage
+                                 : (st.cfg.rustexe.empty() ? L"后端未定位" : L"后端就绪");
     welltxt(st.qEngine, eng);
     const auto adp = std::find_if(st.adps.begin(), st.adps.end(), [&](const AdpInfo& a) { return a.index == st.cfg.adapter; });
     const std::wstring adpn = adp != st.adps.end() ? adp->name : L"默认DXGI适配器";
@@ -325,7 +338,7 @@ void setdeps(AppSt& st, const HostPrf& p) {
         ui_widget_set_enabled(w, on);
         ui_widget_set_opacity(w, on ? 1.0f : 0.56f);
     };
-    for (const auto w : {st.cmwinm, st.cmadp, st.cmband, st.cmfmt, st.tgfull, st.cmaud, st.tgsyncv})
+    for (const auto w : {st.cmwinm, st.cmadp, st.cmband, st.cmfmt, st.cmvmode, st.cmmaxbr, st.tgfull, st.cmaud, st.tgsyncv})
         enable(w, media);
     enable(st.cmqual, !media);
     // 显示源决定出现哪些字段：现有显示器只看ID，虚拟屏看窗口尺寸与倍率。
@@ -398,6 +411,8 @@ void pullfrm(AppSt& st) {
     st.cfg.width = getint(st.inw, st.cfg.width, 320, 7680);
     st.cfg.height = getint(st.inh, st.cfg.height, 240, 4320);
     p.hdr = fmt == 3;
+    p.vmode = rdsel(st.cmvmode, 0, 2, p.vmode);
+    p.maxbr = rdsel(st.cmmaxbr, 0, 5, p.maxbr);
     p.fullrng = ui_toggle_get_on(st.tgfull) != 0;
 
     st.cfg.curmode = rdsel(st.cmcurm, 0, 1, st.cfg.curmode);
@@ -406,6 +421,7 @@ void pullfrm(AppSt& st) {
     st.cfg.curstyl = rdsel(st.cmcurst, 0, 2, st.cfg.curstyl);
     st.cfg.curtheme = getin(st.incthm);
     st.cfg.syncvideo = ui_toggle_get_on(st.tgsyncv) != 0;
+    st.cfg.perfovl = ui_toggle_get_on(st.tgperf) != 0;
     const int aud = ui_combobox_get_selected(st.cmaud);
     if (aud == 0) st.cfg.auddev.clear();
     else if (aud > 0 && static_cast<size_t>(aud) <= st.auds.size()) {
@@ -481,6 +497,8 @@ void pushfrm(AppSt& st) {
     ui_combobox_set_selected(st.cmchan, p.nomedia ? 1 : 0);
     ui_combobox_set_selected(st.cmband, p.bands == 1 ? 1 : 0);
     ui_combobox_set_selected(st.cmfmt, p.hdr && p.pxfmt == 2 ? 3 : std::clamp(p.pxfmt, 0, 2));
+    ui_combobox_set_selected(st.cmvmode, std::clamp(p.vmode, 0, 2));
+    ui_combobox_set_selected(st.cmmaxbr, std::clamp(p.maxbr, 0, 5));
     ui_combobox_set_selected(st.cmsess, p.sess);
     ui_combobox_set_selected(st.cmdsrc, p.dispsrc);
     ui_combobox_set_selected(st.cmvsc, std::clamp(p.vscale, static_cast<int>(VSCL_HALF), static_cast<int>(VSCL_HIDPI)));
@@ -497,6 +515,7 @@ void pushfrm(AppSt& st) {
     const auto aud = std::find_if(st.auds.begin(), st.auds.end(), [&](const AudDev& a) { return a.id == st.cfg.auddev; });
     ui_combobox_set_selected(st.cmaud, aud == st.auds.end() ? 0 : static_cast<int>(aud - st.auds.begin()) + 1);
     ui_toggle_set_on_immediate(st.tgsyncv, st.cfg.syncvideo ? 1 : 0);
+    ui_toggle_set_on_immediate(st.tgperf, st.cfg.perfovl ? 1 : 0);
 
     ui_toggle_set_on_immediate(st.tgmin, p.automin ? 1 : 0);
     ui_toggle_set_on_immediate(st.tgclip, p.clipbrd ? 1 : 0);
@@ -910,6 +929,9 @@ void strtjob(AppSt& st, int kind, const QuickPrf* qck, const HostPrf* direct,
              const std::wstring& directpass) {
     if (kind == 0 && st.sess.running.load()) {
         stpproc(st.sess);
+        st.sess.connecting = false;
+        st.sesStage.clear();
+        st.sesAutoMin = false;
         updsum(st);
         return;
     }
@@ -1000,15 +1022,15 @@ void strtjob(AppSt& st, int kind, const QuickPrf* qck, const HostPrf* direct,
     st.seshost = p.host;
     st.sesport = p.port;
     st.sesRdp = rdp;
+    st.sesAutoMin = (kind == 0 && p.automin);
+    st.sess.connecting = (kind == 0);
+    st.sesStage = (kind == 0) ? L"连接主机中…" : L"";
     // 会话/传输中的主机显示为在线，避免后台探测覆盖。
     if (!direct && st.cfg.selidx >= 0 && static_cast<size_t>(st.cfg.selidx) < st.cfg.hosts.size()) {
         sizests(st);
         st.hostOnline[static_cast<size_t>(st.cfg.selidx)] = 1;
     }
     updsum(st);
-    if (kind == 0 && p.automin && hwnd) {
-        ShowWindow(hwnd, SW_MINIMIZE);
-    }
 }
 
 // 窗口子类化回调：维持 Win11 Acrylic 边界、最小化裁剪并分发异步消息。
@@ -1060,7 +1082,23 @@ LRESULT CALLBACK subprc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR uid,
         return 0;
     } else if (msg == kMsgSesLog) {
         std::unique_ptr<AsyncMsg> payload(reinterpret_cast<AsyncMsg*>(lp));
-        if (payload) addlog(*st, payload->text);
+        if (payload) {
+            addlog(*st, payload->text);
+            if (payload->text.rfind(L"[阶段]", 0) == 0 && st->sess.running.load()) {
+                if (payload->text.find(L"协商媒体流") != std::wstring::npos) {
+                    st->sesStage = L"协商媒体流…";
+                } else if (payload->text.find(L"桌面窗口已就绪") != std::wstring::npos) {
+                    st->sesStage = L"等待首帧…";
+                    st->sess.connecting = false;
+                    if (st->sesAutoMin && hwnd) ShowWindow(hwnd, SW_MINIMIZE);
+                } else if (payload->text.find(L"首帧已呈现") != std::wstring::npos) {
+                    st->sess.connecting = false;
+                    st->sesStage.clear();
+                    if (st->sesAutoMin && hwnd) ShowWindow(hwnd, SW_MINIMIZE);
+                }
+                updsum(*st);
+            }
+        }
         return 0;
     } else if (msg == kMsgSesFpr) {
         std::unique_ptr<AsyncMsg> payload(reinterpret_cast<AsyncMsg*>(lp));
@@ -1084,6 +1122,9 @@ LRESULT CALLBACK subprc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR uid,
         return 0;
     } else if (msg == kMsgSesEnd) {
         std::unique_ptr<AsyncMsg> payload(reinterpret_cast<AsyncMsg*>(lp));
+        st->sess.connecting = false;
+        st->sesStage.clear();
+        st->sesAutoMin = false;
         if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
         if (payload) {
             if (payload->text == L"download") {
@@ -1455,6 +1496,10 @@ UiWidget bldp4(AppSt& st) {
     st.cmqual = combo(display, ico::kFlash, L"标准画面画质", kQualOpts, L"仅主动选择标准画面时使用");
     st.cmband = combo(display, ico::kGridAll, L"并行条带数", kBandOpts, L"四并行条带需要支持多条带的桥接库");
     st.cmfmt = combo(display, ico::kTools, L"像素格式", kFmtOpts, L"高清媒体流请求的像素格式");
+    st.cmvmode = combo(display, ico::kWifi, L"编码模式", kVmodeOpts,
+                       L"自动按条带选择；远程自适应适合跨网与无线，近场高码率锁定20~40Mbps");
+    st.cmmaxbr = combo(display, ico::kFlash, L"码率上限", kMaxBrOpts,
+                       L"限制Apple媒体流最大编码码率，降低公网或无线丢包");
     st.tgfull = toggle(display, ico::kDisp, L"全范围颜色", L"以完整量化范围解释视频颜色");
     st.tgcurt = toggle(display, ico::kLock, L"启动本地幕帘", L"遮挡此电脑的播放画面，按F12切换");
 
@@ -1470,6 +1515,7 @@ UiWidget bldp4(AppSt& st) {
     st.bcurimp = bttn(L"选择来源", false);
     row(input, ico::kCursor, L"导入光标主题", st.bcurimp, L"从文件或文件夹导入，随后选择含theme.json的导出子目录");
     st.tgclip = toggle(input, ico::kCopy, L"剪贴板共享", L"启用Windows与Mac之间的Apple剪贴板同步");
+    st.tgperf = toggle(input, ico::kRadar, L"性能监控叠加层", L"在远端桌面右上角显示帧率、延迟、码率与卡顿时间线");
 
     // 高清媒体流的播放端点及视频时钟。
     const UiWidget audio = list(SET_AUDIO);
@@ -1820,11 +1866,11 @@ void wireev(AppSt& st) {
         }
     };
     const UiWidget setCmb[] = {st.cmwinm, st.cmadp, st.cmqual, st.cmchan, st.cmband,
-                               st.cmfmt, st.cmsess, st.cmcurm, st.cmcurst, st.cmdsrc,
+                               st.cmfmt, st.cmvmode, st.cmmaxbr, st.cmsess, st.cmcurm, st.cmcurst, st.cmdsrc,
                                st.cmvsc, st.cmfps, st.cmaud, st.rd.sizing, st.rd.window,
                                st.rd.fps, st.rd.audio};
     for (UiWidget w : setCmb) ui_combobox_on_changed(w, svImm, &st);
-    const UiWidget setTog[] = {st.tgfull, st.tgaltswp, st.tgmin, st.tgclip,
+    const UiWidget setTog[] = {st.tgfull, st.tgaltswp, st.tgmin, st.tgclip, st.tgperf,
                                st.tgobs, st.tgcurt, st.tgdrop, st.tgtrust, st.tgalw, st.tgcapkey, st.tgsyncv,
                                st.rd.tcp, st.rd.clipboard, st.rd.observe, st.rd.capture, st.rd.swap, st.rd.mic};
     for (UiWidget w : setTog) ui_toggle_on_changed(w, svImm, &st);

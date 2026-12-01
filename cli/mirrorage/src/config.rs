@@ -46,6 +46,8 @@ pub struct Config {
     pub render_scale: Option<RenderScale>,
     /// Mac 串流与 RDP 共用的播放端点。
     pub audio_device: Option<String>,
+    /// 是否显示性能监控叠加层。
+    pub perf_overlay: Option<bool>,
 }
 
 /// 配置文件路径。
@@ -106,6 +108,7 @@ fn parse(text: &str) -> Result<Config> {
                     })?)
             }
             "audio-device" => config.audio_device = Some(value.to_string()),
+            "perf-overlay" => config.perf_overlay = Some(parse_bool(value, index)?),
             unknown => bail!("第 {} 行未知配置项 {unknown}", index + 1),
         }
     }
@@ -226,6 +229,11 @@ pub fn apply(options: &mut Options, matches: &ArgMatches) {
         && let Some(value) = config.swap_win_alt
     {
         options.swap_win_alt = value;
+    }
+    if !explicit("perf_overlay")
+        && let Some(value) = config.perf_overlay
+    {
+        options.perf_overlay = value;
     }
     if !explicit("window_mode")
         && let Some(value) = config.window_mode

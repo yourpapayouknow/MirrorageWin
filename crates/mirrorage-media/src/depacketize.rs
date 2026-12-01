@@ -833,9 +833,9 @@ mod tests {
         let mut assembler = HevcAssembler::new(720);
         push(&mut assembler, &vps, 10, 200, false, &mut damaged);
         push(&mut assembler, &idr, 12, 200, true, &mut damaged);
-        assembler.tick(499, &mut |event| damaged.push(event));
+        assembler.tick(149, &mut |event| damaged.push(event));
         assert!(!assembler.needs_keyframe());
-        assembler.tick(500, &mut |event| damaged.push(event));
+        assembler.tick(150, &mut |event| damaged.push(event));
         assert!(assembler.needs_keyframe());
     }
 
@@ -862,7 +862,7 @@ mod tests {
             true,
             &mut frames,
         );
-        assembler.tick(80, &mut |event| frames.push(event));
+        assembler.tick(20, &mut |event| frames.push(event));
         assert!(!assembler.needs_keyframe());
         push(
             &mut assembler,

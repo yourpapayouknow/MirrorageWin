@@ -9,6 +9,9 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
 use crossbeam_channel::Sender;
+use mirrorage_win::{HudTone, PerfHud};
+
+use crate::perf_hud::{PerfMonitor, SampleInput};
 use ironrdp::cliprdr::{
     CliprdrClient,
     backend::{ClipboardMessage, CliprdrBackendFactory},
@@ -252,6 +255,22 @@ fn view(
     if startup_full {
         window.toggle_full()?;
     }
+    println!("[阶段] 桌面窗口已就绪");
+    let mut perf_hud = if options.perf_overlay {
+        match PerfHud::create(window.hwnd()) {
+            Ok(hud) => Some(hud),
+            Err(error) => {
+                eprintln!("创建性能叠加层失败: {error}");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let mut perf_monitor = PerfMonitor::new();
+    let mut next_hud_sample = Duration::from_secs(1);
+    let mut last_frame_ready = Instant::now();
+    let mut prev_presents = 0_u64;
     if !options.observe {
         let _ = window.touch_on(true);
     }
@@ -345,6 +364,8 @@ fn view(
             }
             for (channel, pdu, received) in gfx_rx.try_iter() {
                 if let Some(ack) = paint.apply(pdu, received)? {
+                    last_frame_ready = Instant::now();
+                    perf_monitor.record_ready(None);
                     enqueue(Cmd::Ack(channel, ack))?;
                 }
             }
@@ -359,6 +380,7 @@ fn view(
             }
             if paint.decoded && !got_frame {
                 eprintln!("RDP AVC D3D11 硬解首帧已接收");
+                println!("[阶段] 首帧已呈现");
                 got_frame = true;
                 if !options.observe {
                     let _ = cmd_tx.try_send(Cmd::Input(vec![sync_keys(Window::key_locks())]));
@@ -496,7 +518,32 @@ fn view(
                 && (present_ready || window.wait_on(Duration::ZERO, Some(event))?)
             {
                 paint.show()?;
+                if paint.presents > prev_presents {
+                    prev_presents = paint.presents;
+                    perf_monitor.record_present(last_frame_ready, Instant::now());
+                }
                 present_ready = false;
+            }
+            if let Some(hud) = &mut perf_hud {
+                hud.sync_bounds();
+                if start.elapsed() >= next_hud_sample {
+                    while start.elapsed() >= next_hud_sample {
+                        next_hud_sample += Duration::from_secs(1);
+                    }
+                    let snapshot = perf_monitor.sample(SampleInput {
+                        protocol: "RDP",
+                        protocol_tone: HudTone::Normal,
+                        codec: "RDPGFX",
+                        remote_label: "PC",
+                        resolution: (paint.width, paint.height),
+                        total_bytes: 0,
+                        rtt_ms: None,
+                        udp_packets: None,
+                        video_losses: 0,
+                        is_video: true,
+                    });
+                    hud.update(&snapshot);
+                }
             }
             let mut wait = Duration::MAX;
             if !got_frame {

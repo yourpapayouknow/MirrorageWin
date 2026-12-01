@@ -542,6 +542,9 @@ impl MediaReceiver {
                 continue;
             }
             let is_access_unit = if let VideoEvent::AccessUnit(unit) = &mut event {
+                if unit.sync {
+                    self.last_keyframe = None;
+                }
                 unit.sender_time = self.stats[0].sr_tm(unit.timestamp, unit.clock_rate);
                 unit.sent_ms = unit
                     .sender_time
@@ -674,7 +677,7 @@ impl MediaReceiver {
     ) {
         if self
             .last_keyframe
-            .is_some_and(|last| now.saturating_sub(last) < 100)
+            .is_some_and(|last| now.saturating_sub(last) < 250)
         {
             return;
         }

@@ -347,6 +347,7 @@ std::wstring bldlive(const AppCfg& cfg, const HostPrf& prf, const std::wstring& 
             }
         }
         if (savepass && !pass.empty()) addarg(cmd, L"--save-password");
+        if (cfg.perfovl) addarg(cmd, L"--perf-overlay");
         return cmd;
     }
     if (!fp.empty()) addarg(cmd, L"--fingerprint", fp);
@@ -384,6 +385,11 @@ std::wstring bldlive(const AppCfg& cfg, const HostPrf& prf, const std::wstring& 
         // HDR 仅与 4:4:4 10bit 组合下发。
         if (prf.hdr && fi == 2) addarg(cmd, L"--hdr");
         if (prf.fullrng) addarg(cmd, L"--full-range");
+        if (prf.vmode == 1) addarg(cmd, L"--video-mode", L"remote");
+        else if (prf.vmode == 2 && prf.bands == 0) addarg(cmd, L"--video-mode", L"nearby");
+        static constexpr int kBitrates[] = {0, 10, 15, 20, 30, 40};
+        const int bri = (prf.maxbr >= 0 && prf.maxbr < 6) ? prf.maxbr : 0;
+        if (kBitrates[bri] > 0) addarg(cmd, L"--max-bitrate", std::to_wstring(kBitrates[bri]));
     }
 
     if (prf.observe) addarg(cmd, L"--observe");
@@ -414,6 +420,7 @@ std::wstring bldlive(const AppCfg& cfg, const HostPrf& prf, const std::wstring& 
     }
     if (!prf.nomedia && prf.dispsrc == DISP_VIRT &&
         (prf.maxfps == 30 || prf.maxfps == 60)) addarg(cmd, L"--max-fps", std::to_wstring(prf.maxfps));
+    if (cfg.perfovl) addarg(cmd, L"--perf-overlay");
     return cmd;
 }
 

@@ -77,6 +77,8 @@ Copy-Item -LiteralPath 'target/release/mirrorage.exe', 'build/gui/Release/mirror
 
 - **共享 Windows 磁盘**　打开 **RDP 设置 → 共享本地磁盘**，填写需要共享的盘符，如 `C,D`。连接后，远端资源管理器的 **此电脑** 会按盘符列出它们，也可以在远端地址栏输入 `\\tsclient\C`。留空即可关闭磁盘共享。
 - **确认 RDP 证书**　首次连接使用自签名证书的主机时，核对弹窗中的 SHA-256 指纹后选择是否信任。
+- **性能监控叠加层**　打开 **设置 → 交互 → 性能监控叠加层**（或命令行传入 `--perf-overlay`），可在远端桌面右上角实时查看帧率、延迟拆解、码率、UDP 丢包率与卡顿时间线。
+- **跨网/无线串流调优**　若通过 Tailscale 等跨网链路串流 Mac 出现丢包卡顿，可在 **设置 → 显示** 将 **编码模式** 设为 **远程自适应** 并调整 **码率上限**（如 `10Mbps`–`15Mbps`）。
 - **退出会话**　按住 **Shift**，按一下 **Esc**，松开 **Esc** 后再按一下。
 
 ## 常见问题
@@ -87,6 +89,7 @@ Copy-Item -LiteralPath 'target/release/mirrorage.exe', 'build/gui/Release/mirror
 - **GUI 启动后立即退出**　确认 `mirrorage.exe` 与 `mirrorage-gui.exe` 位于同一目录。
 - **CMake 找不到编译器**　在已加载 MSVC x64 环境的 PowerShell 7 中执行构建。
 - **RDP 连接被拒绝**　检查被控端是否已开启远程桌面并放行 3389 端口。
+- **Mac 新建虚拟屏幕时顶栏左侧菜单、右键菜单或悬停失效**　可继续同时保留 BetterDisplay 等第三方虚拟屏幕在线，但请将 Mac 的**内建显示屏或物理显示器设为主显示器**（不要将第三方虚拟屏设为主显示器；若 Mac 无物理屏，请先在 BetterDisplay 中断开该虚拟屏再发起新建虚拟屏幕串流）。原因是 macOS 在 `screensharingd` 休眠原显示器并新建虚拟屏时，若原主屏为第三方虚拟屏，`CGMainDisplayID()` 会滞留在已离线且退化为 `1×1` 的旧虚拟屏 ID 上，导致 AppKit 全局 Cocoa 坐标系（`NSScreen`）与 `NSEvent.mouseLocation` 错位，使依赖全局悬停跟踪的菜单与 `NSTrackingArea` 失效（普通按钮与键盘不受影响）。
 
 ## 验证构建
 

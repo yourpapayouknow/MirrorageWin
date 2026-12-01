@@ -198,6 +198,7 @@ void ldprfs(AppCfg& cfg) {
             else if (key == L"altswap") prsbool(val, cfg.altswap);
             else if (key == L"curstyl") prsintl(val, cfg.curstyl);
             else if (key == L"syncvideo") prsbool(val, cfg.syncvideo);
+            else if (key == L"perfovl") prsbool(val, cfg.perfovl);
             else if (key == L"curtheme") cfg.curtheme = val;
             else if (key == L"auddev") cfg.auddev = val;
             else if (key == L"rustexe") cfg.rustexe = val;
@@ -226,6 +227,8 @@ void ldprfs(AppCfg& cfg) {
             else if (key == L"dispsrc") prsintl(val, p.dispsrc);
             else if (key == L"vscale") prsintl(val, p.vscale);
             else if (key == L"maxfps") prsintl(val, p.maxfps);
+            else if (key == L"vmode") prsintl(val, p.vmode);
+            else if (key == L"maxbr") prsintl(val, p.maxbr);
             else if (key == L"virtsz") p.virtsz = val;
             else if (key == L"dispid") p.dispid = val;
             else if (key == L"encscale") p.encscale = val;
@@ -311,6 +314,7 @@ bool svprfs(const AppCfg& cfg) {
     ss << "altswap=" << (cfg.altswap ? 1 : 0) << "\n";
     ss << "curstyl=" << cfg.curstyl << "\n";
     ss << "syncvideo=" << (cfg.syncvideo ? 1 : 0) << "\n";
+    ss << "perfovl=" << (cfg.perfovl ? 1 : 0) << "\n";
     ss << "curtheme=" << clnval(cfg.curtheme) << "\n";
     ss << "auddev=" << clnval(cfg.auddev) << "\n";
     ss << "rustexe=" << clnval(cfg.rustexe) << "\n";
@@ -339,6 +343,8 @@ bool svprfs(const AppCfg& cfg) {
         ss << "dispsrc=" << p.dispsrc << "\n";
         ss << "vscale=" << p.vscale << "\n";
         ss << "maxfps=" << p.maxfps << "\n";
+        ss << "vmode=" << p.vmode << "\n";
+        ss << "maxbr=" << p.maxbr << "\n";
         ss << "virtsz=" << clnval(p.virtsz) << "\n";
         ss << "dispid=" << clnval(p.dispid) << "\n";
         ss << "encscale=" << clnval(p.encscale) << "\n";

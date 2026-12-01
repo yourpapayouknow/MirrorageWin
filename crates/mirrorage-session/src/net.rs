@@ -12,16 +12,26 @@ use crate::options::SessionOptions;
 /// 解析地址并按总超时连接第一个可用地址。
 pub(crate) fn connect_tcp(options: &SessionOptions) -> Result<TcpStream> {
     options.validate().map_err(SessionError::InvalidOptions)?;
-    let addresses = (options.host.as_str(), options.port).to_socket_addrs()?;
+    let mut addresses: Vec<_> = (options.host.as_str(), options.port)
+        .to_socket_addrs()?
+        .take(8)
+        .collect();
+    // 优先尝试 IPv4，避免不可达 IPv6 地址在多地址场景下长时间阻塞。
+    addresses.sort_by_key(|addr| u8::from(addr.is_ipv6()));
+    let per_attempt = if addresses.len() > 1 {
+        Duration::from_secs(2)
+    } else {
+        Duration::from_secs(5)
+    };
     let deadline = Instant::now() + options.connect_timeout;
     let mut stream = None;
     let mut last_error = None;
-    for address in addresses.take(8) {
+    for address in addresses {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             break;
         }
-        match TcpStream::connect_timeout(&address, remaining.min(Duration::from_secs(5))) {
+        match TcpStream::connect_timeout(&address, remaining.min(per_attempt)) {
             Ok(candidate) => {
                 stream = Some(candidate);
                 break;

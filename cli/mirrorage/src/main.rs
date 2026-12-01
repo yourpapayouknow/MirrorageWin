@@ -8,6 +8,7 @@ mod live;
 mod mac_cursors;
 mod offline;
 mod options;
+mod perf_hud;
 mod probe;
 mod rdp;
 mod rdpchan;
