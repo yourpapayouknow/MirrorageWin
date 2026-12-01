@@ -38,7 +38,7 @@ struct NvColor {
     float matrix[9];  // RGB = matrix * (Y, Cb, Cr) 的行主序矩阵
     float rangeMin;   // 有限范围时的黑电平（归一化），全范围取 0
     float rangeScale; // 有限范围时的缩放，全范围取 1
-    bool sdr = true;
+    bool p3ToSrgb = false;
 };
 
 // 由色彩空间与范围给出转换参数。
@@ -133,7 +133,6 @@ private:
     UINT outHeight_ = 0;
     // 是否等待垂直同步。
     bool vsync_ = true;
-    bool p3_ = false;
     // 画面比例缓存。
     float scaleX_ = 1.0f;
     float scaleY_ = 1.0f;

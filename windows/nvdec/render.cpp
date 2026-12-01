@@ -14,7 +14,8 @@ struct RenderSession::Impl {
     unsigned bands = 1;
     D3D11Presenter presenter;
     HWND window = nullptr;
-    NvColor color = {};
+    int colorSpace = 1;
+    bool fullRange = false;
     uint64_t presented = 0;
     int lastFormat = -1;
     bool colorLogged = false;
@@ -63,7 +64,7 @@ bool surfaceOf(int dxgiFormat, NvSurface* out) {
 }
 
 // 读取硬解纹理描述。
-bool nvsrc(const AVFrame& frame, NvColor color, NvPresentSrc& source, int& format) {
+bool nvsrc(const AVFrame& frame, int space, bool fullRange, NvPresentSrc& source, int& format) {
     auto* texture = reinterpret_cast<ID3D11Texture2D*>(frame.data[0]);
     if (texture == nullptr) {
         return false;
@@ -78,9 +79,10 @@ bool nvsrc(const AVFrame& frame, NvColor color, NvPresentSrc& source, int& forma
     source.textureIndex = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(frame.data[1]));
     source.width = frame.width;
     source.height = frame.height;
-    source.color = color;
-    source.color.sdr = frame.color_trc != AVCOL_TRC_SMPTE2084
-        && frame.color_trc != AVCOL_TRC_ARIB_STD_B67;
+    // 跟随码流量程，保留显式全范围设置；仅转换采用 sRGB 曲线的 Display P3。
+    source.color = nvdcolors(space, fullRange || frame.color_range == AVCOL_RANGE_JPEG);
+    source.color.p3ToSrgb = frame.color_primaries == AVCOL_PRI_SMPTE432
+        && frame.color_trc == AVCOL_TRC_IEC61966_2_1;
     return true;
 }
 
@@ -126,8 +128,6 @@ int RenderSession::rndopen(HWND window, int adapterIndex, int codec, int clockRa
     impl_ = impl;
     impl->bands = bands;
     impl->window = window;
-    impl->color = nvdcolors(1, false);
-
     const int created = createDevice(adapterIndex, &impl->device, &impl->context);
     if (created < 0) {
         rndstop();
@@ -183,7 +183,7 @@ int RenderSession::onframe(void* user, const AVFrame& frame) noexcept {
             if (impl.tracks[i]->data[0] == nullptr) {
                 return 0;
             }
-            if (!nvsrc(*impl.tracks[i], impl.color, sources[i], impl.lastFormat)) {
+            if (!nvsrc(*impl.tracks[i], impl.colorSpace, impl.fullRange, sources[i], impl.lastFormat)) {
                 return AVERROR(ENOSYS);
             }
         }
@@ -199,7 +199,7 @@ int RenderSession::onframe(void* user, const AVFrame& frame) noexcept {
         return status;
     }
     NvPresentSrc source{};
-    if (!nvsrc(frame, impl.color, source, impl.lastFormat)) {
+    if (!nvsrc(frame, impl.colorSpace, impl.fullRange, source, impl.lastFormat)) {
         return AVERROR(ENOSYS);
     }
     const int status = impl.presenter.nvppresent(source);
@@ -261,7 +261,8 @@ int RenderSession::rndresize(unsigned width, unsigned height) noexcept {
 // 更新色彩参数。
 void RenderSession::rndcolor(int space, bool fullRange) noexcept {
     if (impl_ != nullptr) {
-        impl_->color = nvdcolors(space, fullRange);
+        impl_->colorSpace = space;
+        impl_->fullRange = fullRange;
     }
 }
 

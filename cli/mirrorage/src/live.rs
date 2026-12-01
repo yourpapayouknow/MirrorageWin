@@ -525,11 +525,8 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                     if !observing && !drag.actv() && drop_src.is_none() {
                         let buttons = (mouse.buttons & 7) as u8;
                         let motion = buttons == sent_buttons;
-                        let message = if motion {
-                            pointer_message(buttons, x, y)?
-                        } else {
-                            btn_msg(pointer_key.as_ref(), buttons, (x, y), 0)?
-                        };
+                        // Apple 菜单跟踪使用与点击相同的指针报文。
+                        let message = btn_msg(pointer_key.as_ref(), buttons, (x, y), 0)?;
                         outbox.push(message, motion).context("发送指针事件")?;
                         sent_buttons = buttons;
                     }
@@ -1815,7 +1812,7 @@ fn pointer_message(buttons: u8, x: i32, y: i32) -> Result<Vec<u8>> {
     .context("编码指针事件")
 }
 
-/// 编码指针按钮变化。
+/// 优先使用 Apple 加密指针报文。
 fn btn_msg(key: Option<&[u8; 16]>, buttons: u8, point: (i32, i32), clicks: u8) -> Result<Vec<u8>> {
     match key {
         Some(key) => Ok(enc_ptr(key, buttons, point, clicks)?.to_vec()),

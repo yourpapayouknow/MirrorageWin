@@ -283,12 +283,6 @@ int D3D11Presenter::nvpinit(ID3D11Device* device, ID3D11DeviceContext* context, 
     device_ = device;
     context_ = context;
     window_ = window;
-    wchar_t p3[2]{};
-    p3_ = GetEnvironmentVariableW(L"MIRRORAGE_P3_TO_SRGB", p3, 2) == 1 && p3[0] == L'1';
-    if (p3_) {
-        std::fprintf(stderr, "SDR gamut override: Display P3 -> sRGB\n");
-    }
-
     IDXGIDevice* dxgiDevice = nullptr;
     HRESULT hr = device->QueryInterface(__uuidof(IDXGIDevice), reinterpret_cast<void**>(&dxgiDevice));
     if (FAILED(hr)) {
@@ -383,7 +377,7 @@ void D3D11Presenter::nvduniform(const NvColor& color, float uvX, float uvY) noex
     data[13] = color.rangeScale;
     data[14] = uvX;
     data[15] = uvY;
-    data[3] = p3_ && color.sdr ? 1.0f : 0.0f;
+    data[3] = color.p3ToSrgb ? 1.0f : 0.0f;
     context_->Unmap(uniform_, 0);
 }
 
