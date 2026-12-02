@@ -304,25 +304,27 @@ fn view(
         height: height as u16,
     };
     set_dpi(&mut worker_cfg, scale);
-    let worker_pin = *pin;
+    let mut worker_pin = *pin;
     let drive = drive.cloned();
     let saved = cookie.clone();
     let unverified = options.allow_unverified;
     let trust_new = options.trust_new;
-    let confirm = (options.rdp_confirm_fingerprint && pin.is_none()).then(|| stop_rx.clone());
+    let interactive = options.rdp_confirm_fingerprint && options.fingerprint.is_none();
+    let confirm = interactive.then(|| stop_rx.clone());
     let audio_device = options.audio_device.clone();
     let thread = std::thread::Builder::new().name("mirrorage-rdp".into()).spawn(move || {
         let result = (|| {
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
             rt.block_on(async {
                 tokio::select! {
-                    result = link(&worker_host, port, worker_cfg, worker_pin, unverified, trust_new, confirm, allow_udp, audio_device, drive, saved, cookies_tx, worker_gfx, wake, cmd_rx, worker_cmd, ui_tx, clip_factory, clip_rx) => result,
+                    result = link(&worker_host, port, worker_cfg, &mut worker_pin, unverified, trust_new, confirm, allow_udp, audio_device, drive, saved, cookies_tx, worker_gfx, wake, cmd_rx, worker_cmd, ui_tx, clip_factory, clip_rx) => result,
                     _ = stop_rx.changed() => Ok(()),
                 }
             })
         })();
         let _ = done_tx.send(result);
         post_media_wake(wake);
+        worker_pin
     })?;
 
     let mut worker_stopped = false;
@@ -590,9 +592,12 @@ fn view(
         paint.log_timing();
     }
     let _ = stop_tx.send(true);
-    thread
+    let worker_pin = thread
         .join()
         .map_err(|_| anyhow::anyhow!("RDP network worker failed"))?;
+    if interactive {
+        *pin = worker_pin;
+    }
     if let Some(latest) = cookies_rx.try_iter().last() {
         *cookie = Some(latest);
     }
@@ -776,11 +781,17 @@ fn mouse_pdu(x: u16, y: u16, flags: PointerFlags, roll: i16) -> FastPathInputEve
 }
 
 /// 建立 Rust RDP 连接并运行协议事件循环。
-// 等待指纹确认，并在关闭窗口或超时后终止握手。
-fn ask_fpr(fingerprint: String, stop: &watch::Receiver<bool>) -> bool {
+// 等待证书确认，并在关闭窗口或超时后停止连接。
+fn ask_fpr(value: [u8; 32], changed: bool, stop: &watch::Receiver<bool>) -> bool {
+    let fingerprint = mirrorage_protocol::fingerprint_hex(&value);
+    let notice = if changed {
+        "RDP服务器证书已更换"
+    } else {
+        "未知服务器指纹"
+    };
     let (answer_tx, answer_rx) = std::sync::mpsc::sync_channel(1);
     let reader = std::thread::Builder::new().spawn(move || {
-        let _ = answer_tx.send(trust::confirm(&fingerprint));
+        let _ = answer_tx.send(trust::ask(&format!("{notice}: {fingerprint}")));
     });
     if reader.is_err() {
         return false;
@@ -796,6 +807,14 @@ fn ask_fpr(fingerprint: String, stop: &watch::Receiver<bool>) -> bool {
     false
 }
 
+/// 判断证书链错误是否可通过明确确认服务器身份处理。
+fn cert_review(reason: &str) -> bool {
+    matches!(
+        reason,
+        "invalid peer certificate: UnknownIssuer" | "invalid peer certificate: BadSignature"
+    )
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "selected RDP network session arguments"
@@ -804,7 +823,7 @@ async fn link(
     host: &str,
     port: u16,
     mut cfg: Config,
-    pin: Option<[u8; 32]>,
+    saved_pin: &mut Option<[u8; 32]>,
     unverified: bool,
     trust_new: bool,
     confirm: Option<watch::Receiver<bool>>,
@@ -823,34 +842,31 @@ async fn link(
 ) -> Result<()> {
     let tcp = tokio::time::timeout(TIMEOUT, TcpStream::connect((host, port))).await??;
     tcp.set_nodelay(true)?;
+    let pin = *saved_pin;
     let mode = if unverified && pin.is_none() && !trust_new {
         CertificateValidation::DangerouslyAcceptInvalidCertificate
     } else {
         CertificateValidation::Strict
     };
-    let confirmed = Arc::new(AtomicBool::new(false));
-    let tls_timeout = if confirm.is_some() {
-        TIMEOUT + CONFIRM_TIME
-    } else {
-        TIMEOUT
-    };
-    let callback: Option<CertificateValidationCallback> = if let Some(pin) = pin {
-        Some(Arc::new(move |der: &[u8], _: &str, _: &str| {
-            cert_fpr(der) == pin
-        }))
-    } else if trust_new {
-        Some(Arc::new(|_, _, _| true))
-    } else if let Some(stop) = confirm {
-        let confirmed = confirmed.clone();
-        Some(Arc::new(move |der: &[u8], _: &str, reason: &str| {
-            let accepted = reason.ends_with("UnknownIssuer")
-                && ask_fpr(mirrorage_protocol::fingerprint_hex(&cert_fpr(der)), &stop);
-            confirmed.store(accepted, Ordering::Relaxed);
-            accepted
-        }))
-    } else {
-        None
-    };
+    let needs_review = Arc::new(AtomicBool::new(false));
+    let interactive = confirm.is_some();
+    let callback: Option<CertificateValidationCallback> =
+        if pin.is_some() || trust_new || interactive {
+            let needs_review = needs_review.clone();
+            Some(Arc::new(move |der: &[u8], _: &str, reason: &str| {
+                if pin.is_some_and(|expected| cert_fpr(der) == expected)
+                    || (pin.is_none() && trust_new)
+                {
+                    return true;
+                }
+                // TLS 仍会验证服务端持有私钥，用户确认前不会发起远程登录。
+                let review = interactive && cert_review(reason);
+                needs_review.store(review, Ordering::Relaxed);
+                review
+            }))
+        } else {
+            None
+        };
     let mut udp = Udp {
         transport: None,
         enabled: allow_udp,
@@ -910,7 +926,7 @@ async fn link(
         leftover.is_empty(),
         "unexpected data before the RDP TLS upgrade"
     );
-    let (tls, cert) = tokio::time::timeout(tls_timeout, async {
+    let (tls, cert) = tokio::time::timeout(TIMEOUT, async {
         if let Some(callback) = callback {
             ironrdp_tls::upgrade_with_certificate_validation_callback(tcp, host, callback).await
         } else {
@@ -918,7 +934,7 @@ async fn link(
         }
     })
     .await?
-    .context("RDP TLS：自签名证书可先用 --rdp --probe 取得指纹")?;
+    .context("RDP TLS 证书或握手校验失败")?;
     let peer_der = tls
         .get_ref()
         .1
@@ -926,11 +942,19 @@ async fn link(
         .and_then(|chain| chain.first())
         .context("RDP server did not send a certificate")?;
     let value = cert_fpr(peer_der.as_ref());
-    ensure!(
-        pin.is_none_or(|expected| expected == value),
-        "RDP 服务器证书指纹不匹配"
-    );
-    if trust_new || confirmed.load(Ordering::Relaxed) {
+    let changed = pin.is_some_and(|expected| expected != value);
+    if let Some(stop) = confirm
+        && (changed || needs_review.load(Ordering::Relaxed))
+    {
+        ensure!(ask_fpr(value, changed, &stop), "RDP 服务器证书未获确认");
+        *saved_pin = Some(value);
+        if let Err(error) = trust::save(host, port, &value) {
+            eprintln!("保存 RDP 服务器证书失败: {error}");
+        }
+    } else {
+        ensure!(!changed, "RDP 服务器证书指纹不匹配");
+    }
+    if trust_new && pin.is_none() {
         send_ui(&ui, wake, Ui::Fingerprint(value));
     }
     udp.tls.certificate_validation = CertificateValidation::Strict;
@@ -1302,6 +1326,15 @@ fn config(user: &str, pass: &str, width: u32, height: u32) -> Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 无法建立信任链的证书可提示确认，其他错误仍按 TLS 校验处理。
+    #[test]
+    fn cert_prompt() {
+        assert!(cert_review("invalid peer certificate: UnknownIssuer"));
+        assert!(cert_review("invalid peer certificate: BadSignature"));
+        assert!(!cert_review("invalid peer certificate: Expired"));
+        assert!(!cert_review("invalid peer certificate: Revoked"));
+    }
 
     /// 盘符列表生成原生盘符名，旧目录保持 Share。
     #[test]

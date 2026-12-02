@@ -1090,7 +1090,7 @@ LRESULT CALLBACK subprc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR uid,
                 } else if (payload->text.find(L"桌面窗口已就绪") != std::wstring::npos) {
                     st->sesStage = L"等待首帧…";
                     st->sess.connecting = false;
-                    if (st->sesAutoMin && hwnd) ShowWindow(hwnd, SW_MINIMIZE);
+                    if (st->sesAutoMin && hwnd && !st->sesRdp) ShowWindow(hwnd, SW_MINIMIZE);
                 } else if (payload->text.find(L"首帧已呈现") != std::wstring::npos) {
                     st->sess.connecting = false;
                     st->sesStage.clear();
@@ -1104,10 +1104,18 @@ LRESULT CALLBACK subprc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR uid,
         std::unique_ptr<AsyncMsg> payload(reinterpret_cast<AsyncMsg*>(lp));
         if (payload && st->sess.running.load() && static_cast<DWORD>(payload->code) == st->sess.pid) {
             if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
-            const wchar_t* btns[] = {L"信任并保存", L"拒绝连接"};
-            const std::wstring body = L"收到未知主机指纹：\n" + payload->text + L"\n是否写入已知主机列表？";
-            const int chosen = ui_msgbox(st->win, L"指纹确认", body.c_str(), btns, 2, st->sesRdp ? 1 : 0, 1,
-                                         UI_MSGBOX_ICON_QUESTION);
+            const wchar_t* btns[] = {st->sesRdp ? L"继续连接" : L"信任并保存", L"拒绝连接"};
+            std::wstring body;
+            if (st->sesRdp) {
+                body = payload->ok ? L"这台远程电脑的证书已更换。\n" : L"无法自动验证这台远程电脑的证书。\n";
+                body += L"确认是你要连接的电脑后，点击继续连接。\n\n";
+                body += st->seshost + L"（端口 " + std::to_wstring(st->sesport) + L"）\nSHA-256\n" + payload->text;
+            } else {
+                body = L"收到未知主机指纹：\n" + payload->text + L"\n是否写入已知主机列表？";
+            }
+            const int chosen = ui_msgbox(st->win, st->sesRdp ? L"确认远程电脑" : L"指纹确认",
+                                         body.c_str(), btns, 2, st->sesRdp ? 1 : 0, 1,
+                                         st->sesRdp ? UI_MSGBOX_ICON_WARNING : UI_MSGBOX_ICON_QUESTION);
             const bool acc = (chosen == 0);
             if (acc && !st->sesRdp) {
                 svhost(st->seshost, st->sesport, payload->text);
@@ -1338,7 +1346,7 @@ UiWidget bldp2(AppSt& st) {
 
     st.qpinrow = mkhbox(8.0f);
     lbl(st.qpinrow, L"证书指纹", 13.0f, pal::txtSec);
-    st.qpin = txtin(L"SHA-256，留空沿用同一档案指纹或系统信任");
+    st.qpin = txtin(L"可选，通常留空");
     ui_widget_set_expand(st.qpin, 1);
     ui_widget_add_child(st.qpinrow, st.qpin);
     ui_widget_add_child(c2, st.qpinrow);
@@ -1571,8 +1579,8 @@ UiWidget bldp4(AppSt& st) {
     st.rd.swap = toggle(rdp, ico::kKbd, L"交换Win与Alt", L"需要开启系统快捷键转发");
     st.rd.tcp = toggle(rdp, ico::kWifi, L"仅使用TCP", L"关闭可靠UDP协商，后续重连默认使用TCP");
     st.rd.retries = field(rdp, ico::kRefresh, L"断线重连次数", L"3", L"0表示不重连");
-    st.rd.pin = field(rdp, ico::kShield, L"证书指纹", L"留空使用系统信任",
-                       L"在可信来源核对SHA-256后填入。探测结果见诊断");
+    st.rd.pin = field(rdp, ico::kShield, L"证书指纹", L"可选，通常留空",
+                       L"软件在连接时提示确认。仅需固定某张证书时填写");
 
     // 诊断工具与后端输出。
     const UiWidget diag = ui_vbox();

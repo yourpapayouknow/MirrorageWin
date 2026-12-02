@@ -9,7 +9,12 @@ use anyhow::{Result, ensure};
 
 /// 提示用户确认服务器指纹。
 pub fn confirm(fingerprint: &str) -> bool {
-    println!("未知服务器指纹: {fingerprint}");
+    ask(&format!("未知服务器指纹: {fingerprint}"))
+}
+
+/// 输出确认提示并读取用户选择。
+pub fn ask(message: &str) -> bool {
+    println!("{message}");
     print!("信任并保存该指纹? [y/N] ");
     let _ = std::io::stdout().flush();
     let mut answer = String::new();

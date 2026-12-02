@@ -100,10 +100,12 @@ void emitlin(const std::string& raw, HWND hwnd, UINT msg, DWORD fingerprintPid) 
     std::wstring wline = utftow(raw);
     if (!wline.empty() && wline.back() == L'\r') wline.pop_back();
     if (wline.empty()) return;
-    static const wchar_t kPrefix[] = L"未知服务器指纹:";
-    if (fingerprintPid && wline.rfind(kPrefix, 0) == 0) {
-        const std::wstring fp = trmstr(wline.substr(sizeof(kPrefix) / sizeof(wchar_t) - 1));
-        postmsg(hwnd, kMsgSesFpr, static_cast<int>(fingerprintPid), true, fp);
+    constexpr std::wstring_view unknown = L"未知服务器指纹:";
+    constexpr std::wstring_view replaced = L"RDP服务器证书已更换:";
+    const bool changed = wline.rfind(replaced, 0) == 0;
+    if (fingerprintPid && (changed || wline.rfind(unknown, 0) == 0)) {
+        const std::wstring fp = trmstr(wline.substr(changed ? replaced.size() : unknown.size()));
+        postmsg(hwnd, kMsgSesFpr, static_cast<int>(fingerprintPid), changed, fp);
         return;
     }
     postmsg(hwnd, msg, 0, true, wline);

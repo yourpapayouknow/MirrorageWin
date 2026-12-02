@@ -317,7 +317,7 @@ pub struct Options {
     /// 首次连接时信任并保存服务器指纹。
     #[arg(long = "trust-new")]
     pub trust_new: bool,
-    /// 遇到未知 RDP 证书颁发者时，通过标准输入确认服务器指纹。
+    /// 首次遇到不受信任的 RDP 证书或证书更换时，通过标准输入确认。
     #[arg(long, requires = "rdp", conflicts_with_all = ["probe", "allow_unverified", "trust_new"])]
     pub rdp_confirm_fingerprint: bool,
     /// 视频像素格式位图；0 表示 SDR420，0x18 表示 444 8-bit。
