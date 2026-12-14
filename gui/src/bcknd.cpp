@@ -243,8 +243,6 @@ void fndbin(AppCfg& cfg) {
         cfg.rustexe = pickfil({
             base / L"mirrorage.exe",
             base.parent_path() / L"mirrorage.exe",
-            L"F:\\College_Master\\Self_Code\\Union\\MirrorageRustTemp\\target\\release\\mirrorage.exe",
-            L"F:\\College_Master\\Self_Code\\Union\\MirrorageRustTemp\\target\\debug\\mirrorage.exe",
         });
     }
     if (cfg.dllpath.empty() || !std::filesystem::is_regular_file(cfg.dllpath, ec)) {
@@ -255,8 +253,6 @@ void fndbin(AppCfg& cfg) {
             dllcands.push_back(rdir.parent_path() / L"native-build-rext" / L"mirrorage-nvdec-bridge.dll");
         }
         dllcands.push_back(base / L"mirrorage-nvdec-bridge.dll");
-        dllcands.push_back(L"F:\\College_Master\\Self_Code\\Union\\MirrorageRustTemp\\target\\native-build-rext\\mirrorage-nvdec-bridge.dll");
-        dllcands.push_back(L"F:\\College_Master\\Self_Code\\Union\\Mirrorage\\windows\\nvdec\\mirrorage-nvdec-bridge.dll");
         cfg.dllpath = pickfil(dllcands);
     }
 }

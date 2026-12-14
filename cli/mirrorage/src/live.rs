@@ -2122,7 +2122,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::{
-        DragState, Outbox, parse_virtual_display, prsfpr, scale_point, scale_virtual_display,
+        DragState, Outbox, kymsg, parse_virtual_display, prsfpr, scale_point, scale_virtual_display,
     };
 
     /// 验证拖拽落点与会话号绑定。
