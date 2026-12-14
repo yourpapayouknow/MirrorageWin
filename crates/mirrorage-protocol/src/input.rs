@@ -25,6 +25,23 @@ pub fn enc_ptr(
     Ok(wire)
 }
 
+/// 编码 Apple 加密键盘事件，通知远端优先使用 Mac ANSI 键位。
+pub fn enckey(key: &[u8; 16], code: u16, keysym: u32, down: bool) -> Result<[u8; 18], AuthError> {
+    const KEYCODE_VALID: u8 = 1;
+    const PREFER_KEYCODE: u8 = 2;
+    const ANSI_KEYBOARD: u16 = 40;
+    let mut wire = [0; 18];
+    wire[0] = ENCRYPTED_POINTER;
+    wire[1] = KEYCODE_VALID | PREFER_KEYCODE;
+    wire[2] = 0xff;
+    wire[3] = u8::from(down);
+    wire[4..8].copy_from_slice(&keysym.to_be_bytes());
+    wire[14..16].copy_from_slice(&ANSI_KEYBOARD.to_be_bytes());
+    wire[16..18].copy_from_slice(&code.to_be_bytes());
+    aes_ecb_encrypt(key, &mut wire[2..])?;
+    Ok(wire)
+}
+
 /// Apple 手势阶段。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u32)]

@@ -2375,7 +2375,7 @@ dependencies = [
 
 [[package]]
 name = "mirrorage-cli"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "bzip2-rs",
@@ -2414,14 +2414,14 @@ dependencies = [
 
 [[package]]
 name = "mirrorage-core"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "mirrorage-media"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "aes 0.8.4",
  "hmac 0.12.1",
@@ -2432,7 +2432,7 @@ dependencies = [
 
 [[package]]
 name = "mirrorage-protocol"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "aes 0.8.4",
  "cbc 0.1.2",
@@ -2454,7 +2454,7 @@ dependencies = [
 
 [[package]]
 name = "mirrorage-session"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "aes 0.8.4",
  "crossbeam-channel",
@@ -2469,7 +2469,7 @@ dependencies = [
 
 [[package]]
 name = "mirrorage-win"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "crossbeam-channel",
  "libloading",

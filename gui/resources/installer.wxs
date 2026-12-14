@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Mirrorage" Manufacturer="Mirrorage" Version="$(var.ProductVersion)"
+           UpgradeCode="580A1953-4D95-43E9-ABFE-A5C6BF760582" Scope="perUser">
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of Mirrorage is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="AppIcon" SourceFile="$(var.AppIcon)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="INSTALLFOLDER" Secure="yes" />
+    <Property Id="PREVIOUSINSTALLFOLDER" Secure="yes">
+      <RegistrySearch Id="ReadInstallFolder" Root="HKCU" Key="Software\Mirrorage\Installer"
+                      Name="InstallFolder" Type="raw" />
+    </Property>
+    <SetProperty Id="INSTALLFOLDER" Value="[PREVIOUSINSTALLFOLDER]" After="AppSearch"
+                 Condition="PREVIOUSINSTALLFOLDER AND NOT INSTALLFOLDER" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize"
+                 Sequence="execute" />
+
+    <!-- 安装文件与用户配置分别位于本地和漫游应用数据目录。 -->
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="INSTALLFOLDER" Name="Mirrorage">
+        <Component Id="Gui" Guid="63771434-3BA6-4BF0-BBF4-38F375C8B410">
+          <File Id="GuiExe" Source="$(var.GuiExe)" />
+          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Mirrorage"
+                    Target="[#GuiExe]" WorkingDirectory="INSTALLFOLDER" />
+          <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+          <RegistryValue Root="HKCU" Key="Software\Mirrorage\Installer" Name="Gui"
+                         Type="integer" Value="1" KeyPath="yes" />
+          <RegistryValue Root="HKCU" Key="Software\Mirrorage\Installer" Name="InstallFolder"
+                         Type="string" Value="[INSTALLFOLDER]" />
+        </Component>
+        <Component Id="Backend" Guid="DA2DC3B2-2876-47D0-9F8F-1F11452FCD79">
+          <File Source="$(var.RuntimeDir)\mirrorage.exe" />
+          <RegistryValue Root="HKCU" Key="Software\Mirrorage\Installer" Name="Backend"
+                         Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+        <Component Id="NvdecBridge" Guid="D7514353-69A0-49BF-9063-4D262EF648A6">
+          <File Source="$(var.RuntimeDir)\mirrorage-nvdec-bridge.dll" />
+          <RegistryValue Root="HKCU" Key="Software\Mirrorage\Installer" Name="NvdecBridge"
+                         Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+        <Component Id="Avcodec" Guid="216A9B55-94B1-4E5C-905D-A67F69BDF911">
+          <File Source="$(var.RuntimeDir)\avcodec-63.dll" />
+          <RegistryValue Root="HKCU" Key="Software\Mirrorage\Installer" Name="Avcodec"
+                         Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+        <Component Id="Avutil" Guid="C206D2D1-BD5D-4CC4-9B58-B20649CEFA5F">
+          <File Source="$(var.RuntimeDir)\avutil-61.dll" />
+          <RegistryValue Root="HKCU" Key="Software\Mirrorage\Installer" Name="Avutil"
+                         Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+        <Component Id="VisualCppRuntime" Guid="C6529061-AB59-4EF6-B4A0-79C6D5B4C217">
+          <File Source="$(var.RuntimeDir)\msvcp140.dll" />
+          <File Source="$(var.RuntimeDir)\vcruntime140.dll" />
+          <File Source="$(var.RuntimeDir)\vcruntime140_1.dll" />
+          <RegistryValue Root="HKCU" Key="Software\Mirrorage\Installer" Name="VisualCppRuntime"
+                         Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+        <Component Id="Licenses" Guid="FF311E88-1761-4EBB-889B-81A9144B96B5">
+          <File Source="$(var.RuntimeDir)\LICENSE" />
+          <File Source="$(var.RuntimeDir)\NOTICE.md" />
+          <File Source="$(var.RuntimeDir)\FFmpeg-LICENSE-LGPLv2.1" />
+          <File Source="$(var.RuntimeDir)\GUI-LICENSE" />
+          <File Source="$(var.RuntimeDir)\IronRDP-LICENSE-APACHE" />
+          <File Source="$(var.RuntimeDir)\IronRDP-LICENSE-MIT" />
+          <RegistryValue Root="HKCU" Key="Software\Mirrorage\Installer" Name="Licenses"
+                         Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Application" Title="Mirrorage">
+      <ComponentRef Id="Gui" />
+      <ComponentRef Id="Backend" />
+      <ComponentRef Id="NvdecBridge" />
+      <ComponentRef Id="Avcodec" />
+      <ComponentRef Id="Avutil" />
+      <ComponentRef Id="VisualCppRuntime" />
+      <ComponentRef Id="Licenses" />
+    </Feature>
+  </Package>
+</Wix>
