@@ -12,7 +12,7 @@ use crossbeam_channel::{bounded, unbounded};
 use mirrorage_media::{VideoAccessUnit, VideoEvent};
 use mirrorage_protocol::display::DisplayLayout;
 use mirrorage_protocol::input::{
-    ENCRYPTED_POINTER, Gesture, GestureState, INPUT_EVENT, enc_ptr, scrl_whl,
+    ENCRYPTED_POINTER, Gesture, GestureState, INPUT_EVENT, enc_ptr, enckey, scrl_whl,
 };
 use mirrorage_protocol::message::{DRAG_EVENT, fl_drg};
 use mirrorage_protocol::pasteboard::DragFile;
@@ -616,7 +616,7 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                     virtual_key,
                     down,
                     extended,
-                    ..
+                    scan_code,
                 } => {
                     if virtual_key == 0x10 {
                         shift_down = down;
@@ -641,19 +641,20 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                         }
                         continue;
                     }
-                    if !observing
-                        && let Some(keysym) = keysym_for_key(
+                    if !observing {
+                        let keysym = keysym_for_key(
                             virtual_key,
                             extended,
                             shift_down,
                             Window::caps_lock_on(),
                             options.swap_win_alt,
-                        )
-                    {
-                        let message = ClientMessage::KeyEvent { down, keysym }
-                            .to_bytes()
-                            .context("编码按键事件")?;
-                        outbox.push(message, false).context("发送按键事件")?;
+                        );
+                        if let Some(message) =
+                            kymsg(pointer_key.as_ref(), scan_code, extended, keysym, down)
+                                .context("编码按键事件")?
+                        {
+                            outbox.push(message, false).context("发送按键事件")?;
+                        }
                     }
                 }
                 WindowEvent::NextDisplay => {
@@ -1899,6 +1900,47 @@ fn btn_msg(key: Option<&[u8; 16]>, buttons: u8, point: (i32, i32), clicks: u8) -
     }
 }
 
+/// 按 Mac ANSI 键位编码标点和数字行，其他键使用标准 RFB 字符事件。
+fn kymsg(
+    key: Option<&[u8; 16]>,
+    scan: u8,
+    extended: bool,
+    keysym: Option<u32>,
+    down: bool,
+) -> Result<Option<Vec<u8>>> {
+    if let Some(key) = key
+        && !extended
+    {
+        // 用 Win32 扫描码选择 Mac 键位。按住 Shift 不改变这个对应关系。
+        let mac = match scan {
+            0x02..=0x0d => {
+                const NUM_ROW: [u16; 12] = [18, 19, 20, 21, 23, 22, 26, 28, 25, 29, 27, 24];
+                Some(NUM_ROW[usize::from(scan - 0x02)])
+            }
+            0x1a => Some(33), // [
+            0x1b => Some(30), // ]
+            0x27 => Some(41), // ;
+            0x28 => Some(39), // '
+            0x29 => Some(50), // grave
+            0x2b => Some(42), // backslash
+            0x33 => Some(43), // ,
+            0x34 => Some(47), // .
+            0x35 => Some(44), // /
+            _ => None,
+        };
+        if let Some(mac) = mac {
+            const VOID_KEYSYM: u32 = 0x00ff_ffff;
+            return Ok(Some(
+                enckey(key, mac, keysym.unwrap_or(VOID_KEYSYM), down)?.to_vec(),
+            ));
+        }
+    }
+    keysym
+        .map(|keysym| ClientMessage::KeyEvent { down, keysym }.to_bytes())
+        .transpose()
+        .map_err(Into::into)
+}
+
 /// 发送滚轮按钮点击。
 fn send_scroll(outbox: &Outbox, dy: f32, pointer: (i32, i32), active: u8) {
     let steps = dy.round() as i32;
@@ -2080,7 +2122,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::{
-        DragState, Outbox, parse_virtual_display, prsfpr, scale_point, scale_virtual_display,
+        DragState, Outbox, kymsg, parse_virtual_display, prsfpr, scale_point, scale_virtual_display,
     };
 
     /// 验证拖拽落点与会话号绑定。
@@ -2107,6 +2149,43 @@ mod tests {
         assert_eq!(scale_point(640, 1280, 2560), 1280);
         assert_eq!(scale_point(0, 0, 100), 0);
         assert_eq!(scale_point(-5, 100, 50), -2);
+    }
+
+    /// 验证分号、其他标点和 Shift 数字键的 Mac 键位，以及标准 RFB 回退。
+    #[test]
+    fn mckeywire() {
+        let key = [0x11; 16];
+        let cases = [
+            (0x27, b';', true, "10032c8d12f73839fadfb975a821b75b1eb6"),
+            (0x27, b';', false, "10031ca075b95b2d7380811df6f1cbe9ec2c"),
+            (0x33, b',', true, "10035f71ed62e9798037457f4100a62f8b4c"),
+            (0x34, b'>', true, "10037a49f5a4fec979348415e0fc5e253df0"),
+            (0x35, b'/', true, "1003d35b58122502747adcaa19ba58dd042b"),
+            (0x02, b'!', true, "1003e71ca979ace76345e8b8608285b38970"),
+        ];
+        for (scan, symbol, down, expected) in cases {
+            let message = kymsg(Some(&key), scan, false, Some(u32::from(symbol)), down)
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                message
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect::<String>(),
+                expected
+            );
+        }
+
+        let fallback = [4, 1, 0, 0, 0, 0, 0, b';'];
+        assert_eq!(
+            kymsg(None, 0x27, false, Some(u32::from(b';')), true).unwrap(),
+            Some(fallback.to_vec())
+        );
+        assert_eq!(
+            kymsg(Some(&key), 0x27, true, Some(u32::from(b';')), true).unwrap(),
+            Some(fallback.to_vec())
+        );
+        assert!(kymsg(Some(&key), 0, false, None, true).unwrap().is_none());
     }
 
     #[test]
