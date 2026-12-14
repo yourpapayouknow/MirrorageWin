@@ -40,24 +40,25 @@ https://github.com/yourpapayouknow/MirrorageWin
 
 ### 从源码构建
 
-需要 Windows x64、PowerShell 7、Visual Studio 2022 C++ x64 构建工具、Windows SDK、Git、Rustup 和 CMake 3.25 或更新版本。Rust 工具链由 `rust-toolchain.toml` 固定。使用已加载 MSVC x64 环境的 PowerShell 7。
+需要 Windows x64、Visual Studio 2022 C++ x64 构建工具、Windows SDK、Git for Windows、Rustup 和 CMake 3.25 或更新版本。Rust 工具链由 `rust-toolchain.toml` 固定。以下命令在能调用 Rust 和 CMake 的 Git Bash 中执行。
 
-```powershell
+```bash
 git clone https://github.com/yourpapayouknow/MirrorageWin.git
-Set-Location MirrorageWin
+cd MirrorageWin
 
 cargo build --release --locked -p mirrorage-cli
 cmake -S gui -B build/gui -G "Visual Studio 17 2022" -A x64
 cmake --build build/gui --config Release
-
-New-Item -ItemType Directory -Path build/run -Force | Out-Null
-Copy-Item -LiteralPath 'target/release/mirrorage.exe', 'build/gui/Release/mirrorage-gui.exe' -Destination 'build/run'
-.\build\run\mirrorage-gui.exe
 ```
 
-### 启用 Mac 高性能串流
+本机打包的依赖只放在 `build/runtime-windows-x64/`：配套的桥接库和两份 FFmpeg DLL，加上同一 x64 VC 运行库的 `msvcp140.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`。FFmpeg 需支持 HEVC D3D11VA 与 AAC 解码；从源码构建依赖见 [D3D11 硬解桥接](windows/nvdec/BUILD.md)。
 
-将 `mirrorage-nvdec-bridge.dll` 和同一次构建的 `avcodec-63.dll`、`avutil-61.dll` 放到 `build/run`。FFmpeg SDK 需包含 HEVC D3D11VA 与 AAC 解码。构建步骤见 [D3D11 硬解桥接](windows/nvdec/BUILD.md)。
+```bash
+mkdir -p build/run &&
+cp target/release/mirrorage.exe build/gui/Release/mirrorage-gui.exe build/run/ &&
+cp build/runtime-windows-x64/{mirrorage-nvdec-bridge,avcodec-63,avutil-61,msvcp140,vcruntime140,vcruntime140_1}.dll build/run/ &&
+./build/run/mirrorage-gui.exe
+```
 
 ## 项目结构
 
@@ -87,13 +88,13 @@ Copy-Item -LiteralPath 'target/release/mirrorage.exe', 'build/gui/Release/mirror
 > Mac 端的高性能串流依赖桥接 DLL 与 FFmpeg 运行库，三者必须来自同一次构建，否则连接会因解码器加载失败而中止。
 
 - **GUI 启动后立即退出**　确认 `mirrorage.exe` 与 `mirrorage-gui.exe` 位于同一目录。
-- **CMake 找不到编译器**　在已加载 MSVC x64 环境的 PowerShell 7 中执行构建。
+- **CMake 找不到编译器**　从已加载 MSVC x64 环境的终端打开 Git Bash，再执行构建。
 - **RDP 连接被拒绝**　检查被控端是否已开启远程桌面并放行 3389 端口。
 - **Mac 新建虚拟屏幕时顶栏左侧菜单、右键菜单或悬停失效**　可继续同时保留 BetterDisplay 等第三方虚拟屏幕在线，但请将 Mac 的**内建显示屏或物理显示器设为主显示器**（不要将第三方虚拟屏设为主显示器；若 Mac 无物理屏，请先在 BetterDisplay 中断开该虚拟屏再发起新建虚拟屏幕串流）。原因是 macOS 在 `screensharingd` 休眠原显示器并新建虚拟屏时，若原主屏为第三方虚拟屏，`CGMainDisplayID()` 会滞留在已离线且退化为 `1×1` 的旧虚拟屏 ID 上，导致 AppKit 全局 Cocoa 坐标系（`NSScreen`）与 `NSEvent.mouseLocation` 错位，使依赖全局悬停跟踪的菜单与 `NSTrackingArea` 失效（普通按钮与键盘不受影响）。
 
 ## 验证构建
 
-```powershell
+```bash
 cargo fmt --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace

@@ -57,12 +57,14 @@ enable_testing()
 add_test(NAME mirrorage-gui-smoke COMMAND mirrorage-gui --self-test)
 add_test(NAME mirrorage-gui-cli-smoke COMMAND mirrorage-gui-cli --self-test)
 
-# 打包当前 GUI 与同版本的后端、解码库及许可文件。
-set(MIRRORAGE_RUNTIME_DIR "" CACHE PATH "Directory containing the Windows x64 release payload")
+# 打包当前 GUI、同版本后端和许可；解码库仅来自本地固定目录。
+set(MIRRORAGE_RUNTIME_DIR "" CACHE PATH "Directory containing mirrorage.exe and release license files")
 if(MIRRORAGE_RUNTIME_DIR)
     if(NOT MSVC_CXX_ARCHITECTURE_ID STREQUAL "x64")
         message(FATAL_ERROR "The Mirrorage MSI requires an x64 GUI build.")
     endif()
+    set(runtime_dir "${CMAKE_CURRENT_SOURCE_DIR}/../build/runtime-windows-x64")
+    cmake_path(NORMAL_PATH runtime_dir)
     execute_process(COMMAND "${MIRRORAGE_RUNTIME_DIR}/mirrorage.exe" --version
         RESULT_VARIABLE runtime_result
         OUTPUT_VARIABLE runtime_version
@@ -78,6 +80,7 @@ if(MIRRORAGE_RUNTIME_DIR)
             -define "ProductVersion=${PROJECT_VERSION}"
             -define "GuiExe=$<TARGET_FILE:mirrorage-gui>"
             -define "RuntimeDir=${MIRRORAGE_RUNTIME_DIR}"
+            -define "MediaDir=${runtime_dir}"
             -define "AppIcon=${CMAKE_CURRENT_SOURCE_DIR}/resources/app.ico"
             -out "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/mirrorage-v${PROJECT_VERSION}-windows-x64.msi"
             "${CMAKE_CURRENT_SOURCE_DIR}/resources/installer.wxs"

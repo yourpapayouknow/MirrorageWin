@@ -36,24 +36,24 @@
                          Type="integer" Value="1" KeyPath="yes" />
         </Component>
         <Component Id="NvdecBridge" Guid="D7514353-69A0-49BF-9063-4D262EF648A6">
-          <File Source="$(var.RuntimeDir)\mirrorage-nvdec-bridge.dll" />
+          <File Source="$(var.MediaDir)\mirrorage-nvdec-bridge.dll" />
           <RegistryValue Root="HKCU" Key="Software\Mirrorage\Installer" Name="NvdecBridge"
                          Type="integer" Value="1" KeyPath="yes" />
         </Component>
         <Component Id="Avcodec" Guid="216A9B55-94B1-4E5C-905D-A67F69BDF911">
-          <File Source="$(var.RuntimeDir)\avcodec-63.dll" />
+          <File Source="$(var.MediaDir)\avcodec-63.dll" />
           <RegistryValue Root="HKCU" Key="Software\Mirrorage\Installer" Name="Avcodec"
                          Type="integer" Value="1" KeyPath="yes" />
         </Component>
         <Component Id="Avutil" Guid="C206D2D1-BD5D-4CC4-9B58-B20649CEFA5F">
-          <File Source="$(var.RuntimeDir)\avutil-61.dll" />
+          <File Source="$(var.MediaDir)\avutil-61.dll" />
           <RegistryValue Root="HKCU" Key="Software\Mirrorage\Installer" Name="Avutil"
                          Type="integer" Value="1" KeyPath="yes" />
         </Component>
         <Component Id="VisualCppRuntime" Guid="C6529061-AB59-4EF6-B4A0-79C6D5B4C217">
-          <File Source="$(var.RuntimeDir)\msvcp140.dll" />
-          <File Source="$(var.RuntimeDir)\vcruntime140.dll" />
-          <File Source="$(var.RuntimeDir)\vcruntime140_1.dll" />
+          <File Source="$(var.MediaDir)\msvcp140.dll" />
+          <File Source="$(var.MediaDir)\vcruntime140.dll" />
+          <File Source="$(var.MediaDir)\vcruntime140_1.dll" />
           <RegistryValue Root="HKCU" Key="Software\Mirrorage\Installer" Name="VisualCppRuntime"
                          Type="integer" Value="1" KeyPath="yes" />
         </Component>
