@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Mirrorage" Manufacturer="Mirrorage" Version="$(var.ProductVersion)"
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="Mirrorage" Manufacturer="Mirrorage" Version="$(var.ProductVersion)" ProductCode="$(var.ProductCode)"
            UpgradeCode="580A1953-4D95-43E9-ABFE-A5C6BF760582" Scope="perUser">
     <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
                   DowngradeErrorMessage="A newer version of Mirrorage is already installed." />
     <MediaTemplate EmbedCab="yes" />
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <UIRef Id="WixUI_ErrorProgressText" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(sys.SOURCEFILEDIR)installer-banner.png" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(sys.SOURCEFILEDIR)installer-dialog.png" />
     <Icon Id="AppIcon" SourceFile="$(var.AppIcon)" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon" />
     <Property Id="INSTALLFOLDER" Secure="yes" />
@@ -12,7 +18,7 @@
       <RegistrySearch Id="ReadInstallFolder" Root="HKCU" Key="Software\Mirrorage\Installer"
                       Name="InstallFolder" Type="raw" />
     </Property>
-    <SetProperty Id="INSTALLFOLDER" Value="[PREVIOUSINSTALLFOLDER]" After="AppSearch"
+    <SetProperty Id="INSTALLFOLDER" Value="[PREVIOUSINSTALLFOLDER]" After="AppSearch" Sequence="first"
                  Condition="PREVIOUSINSTALLFOLDER AND NOT INSTALLFOLDER" />
     <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize"
                  Sequence="execute" />
@@ -32,6 +38,7 @@
         </Component>
         <Component Id="Backend" Guid="DA2DC3B2-2876-47D0-9F8F-1F11452FCD79">
           <File Source="$(var.RuntimeDir)\mirrorage.exe" />
+          <File Source="$(var.RuntimeDir)\mirrorage-gui-cli.exe" />
           <RegistryValue Root="HKCU" Key="Software\Mirrorage\Installer" Name="Backend"
                          Type="integer" Value="1" KeyPath="yes" />
         </Component>

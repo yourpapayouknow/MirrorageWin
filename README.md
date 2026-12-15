@@ -27,6 +27,14 @@
 
 ## 快速开始
 
+从 [GitHub 发布页](https://github.com/yourpapayouknow/MirrorageWin/releases/latest) 下载 Windows x64 安装包。
+
+- **推荐：`MirrorageSetup.exe`**。双击后选择简体中文或 English、浏览安装目录。
+- **`MirrorageWin.msi`**：标准 Windows Installer，支持双击安装或自动部署。与 EXE 安装的是同一个产品，任选一种。
+- **`MirrorageWin.zip`**：免安装，解压整个 ZIP 后运行 `mirrorage-gui.exe`。
+
+### 使用代码助手构建
+
 将以下内容发送给代码助手。
 
 ```text
@@ -59,6 +67,12 @@ cp target/release/mirrorage.exe build/gui/Release/mirrorage-gui.exe build/run/ &
 cp build/runtime-windows-x64/{mirrorage-nvdec-bridge,avcodec-63,avutil-61,msvcp140,vcruntime140,vcruntime140_1}.dll build/run/ &&
 ./build/run/mirrorage-gui.exe
 ```
+
+### 重新打包
+
+应用未改动时，只重打安装器。确认上一版安装包中的 GUI、两份 CLI、许可与 `build/runtime-windows-x64/` 的六个 DLL 均通过发行校验；不要为打包而重新编译 FFmpeg。CMake 配置使用 `MIRRORAGE_RUNTIME_DIR` 指定已校验的 CLI 与许可目录，`MIRRORAGE_PREBUILT_GUI` 指定已校验的 GUI，`MIRRORAGE_INSTALLER_VERSION` 指定新安装器版本。
+
+WiX 7 的 UI 扩展路径用 `WIX_UI_EXTENSION` 指定；构建 EXE 需 Inno Setup 6.7.4，路径为 `INNO_SETUP_COMPILER`。构建 Release 的 `installer` 目标输出 `MirrorageWin.msi`，`setup` 目标将同一 MSI 嵌入 `MirrorageSetup.exe`。对应的 MSI 可留作维护时的安装源。
 
 ## 项目结构
 
