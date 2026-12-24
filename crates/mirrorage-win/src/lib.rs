@@ -18,6 +18,7 @@ pub mod gdi;
 mod gesture;
 pub mod hud;
 pub mod keysym;
+pub mod moon;
 pub mod msg;
 pub mod nvdec;
 pub mod rdpgpu;

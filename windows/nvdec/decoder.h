@@ -19,7 +19,7 @@ struct ID3D11Device;
 struct ID3D11DeviceContext;
 struct ID3D11Texture2D;
 
-enum class NvCodec { hevc, avc };
+enum class NvCodec { hevc, avc, av1 };
 
 // 接收借用的硬件帧。帧仅在回调期间有效。
 using NvSink = int (*)(void*, const AVFrame&) noexcept;
@@ -62,10 +62,12 @@ public:
     // 使用调用方提供的D3D11设备与上下文打开解码器。
     int nvdinit(NvCodec codec, ID3D11Device* device, ID3D11DeviceContext* context,
                 int clockRate, const uint8_t* config, size_t configSize,
-                NvSink sink, void* user) noexcept;
+                NvSink sink, void* user, bool gameStream = false) noexcept;
 
     // 接收Mirrorage的四字节大端长度前缀访问单元。
     int nvdpush(const uint8_t* data, size_t size, int64_t pts, bool sync) noexcept;
+    // GameStream uses Annex B H26x or complete AV1 OBU, not length prefixes.
+    int nvdrawpush(const uint8_t* data, size_t size, int64_t pts, bool sync) noexcept;
 
     // 取出流结束时延迟输出的帧。
     int nvddrain() noexcept;

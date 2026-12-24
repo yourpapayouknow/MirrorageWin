@@ -43,13 +43,24 @@ float3 p3rgb(float3 rgb) {
     return lerp(12.92 * mapped, 1.055 * pow(mapped, 1.0 / 2.4) - 0.055, step(0.0031308, mapped));
 }
 
+// ITU-R BT.2100 reference 1000-nit HLG display: inverse OETF, scene-to-display
+// OOTF (BT.2020 luma, gamma 1.2), then ST 2084 for the Windows RGB PQ swapchain.
+float3 hlgToDisplayPq(float3 v) {
+    const float a = 0.17883277, b = 0.28466892, c = 0.55991073;
+    float3 scene = lerp(v*v/3.0,(exp((v-c)/a)+b)/12.0,step(0.5,v));
+    float ys = dot(scene,float3(0.2627,0.6780,0.0593));
+    float3 n = pow(max(0.0,scene * pow(max(0.0,ys),0.2) * 0.1),2610.0/16384.0);
+    return pow((3424.0/4096.0 + 2413.0/128.0*n)/(1.0+2392.0/128.0*n),2523.0/32.0);
+}
+
 // YUV 到 RGB 的统一转换。
 float3 yuv2rgb(float3 yuv) {
-    float3 n = float3(saturate(yuv.x * kMisc.y + kMisc.x), yuv.y, yuv.z);
+    float3 n = float3(saturate(yuv.x * kMisc.y + kMisc.x), yuv.y + kRowG.w, yuv.z + kRowG.w);
     float3 rgb = saturate(float3(dot(kRowR.xyz, n), dot(kRowG.xyz, n), dot(kRowB.xyz, n)));
     [branch] if (kRowR.w > 0.5) {
         return p3rgb(rgb);
     }
+    [branch] if (kRowB.w > 0.5) return hlgToDisplayPq(rgb);
     return rgb;
 }
 )";
@@ -156,6 +167,7 @@ ID3D11ShaderResourceView* makesrv(ID3D11Device* device, ID3D11Texture2D* texture
 // 由色彩空间与范围生成YUV到RGB矩阵；色度以居中偏移(-0.5)形式输入。
 NvColor nvdcolors(int space, bool fullRange) noexcept {
     NvColor color{};
+    color.sourceSpace = space;
     // space: 0=BT.601, 1=BT.709, 2=BT.2020
     float kr = 0.2126f;
     float kb = 0.0722f;
@@ -189,6 +201,7 @@ D3D11Presenter::~D3D11Presenter() {
 
 // 释放全部GPU资源。
 void D3D11Presenter::nvpstop() noexcept {
+    vsr_.reset(); vsrEnabled_=false; vsrLast_=E_PENDING;
     if (plane0_ != nullptr) { plane0_->Release(); plane0_ = nullptr; }
     if (plane1_ != nullptr) { plane1_->Release(); plane1_ = nullptr; }
     srvTexture_ = nullptr;
@@ -206,6 +219,8 @@ void D3D11Presenter::nvpstop() noexcept {
     device_ = nullptr;
     context_ = nullptr;
     window_ = nullptr;
+    hdrMode_ = 0;
+    hdrMetadataValid_ = false;
 }
 
 // 编译像素着色器与采样器。
@@ -338,7 +353,7 @@ int D3D11Presenter::nvpinit(ID3D11Device* device, ID3D11DeviceContext* context, 
 }
 
 // 窗口尺寸变化后重建缓冲。
-int D3D11Presenter::nvpresize(UINT width, UINT height) noexcept {
+int D3D11Presenter::nvpformat(UINT width, UINT height, DXGI_FORMAT format) noexcept {
     if (chain_ == nullptr || width == 0 || height == 0) {
         return AVERROR(EINVAL);
     }
@@ -346,16 +361,91 @@ int D3D11Presenter::nvpresize(UINT width, UINT height) noexcept {
         target_->Release();
         target_ = nullptr;
     }
+    vsr_.reset(); vsrLast_=E_PENDING;
     // 尺寸缓存随缓冲重建失效。
     outWidth_ = 0;
     outHeight_ = 0;
     aspectValid_ = false;
     context_->OMSetRenderTargets(0, nullptr, nullptr);
     context_->Flush();
-    if (FAILED(chain_->ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN,
+    if (FAILED(chain_->ResizeBuffers(0, width, height, format,
                                      DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT))) {
         return AVERROR_EXTERNAL;
     }
+    return 0;
+}
+
+int D3D11Presenter::nvpcolorspace(int mode) noexcept {
+    IDXGISwapChain3* sc3 = nullptr;
+    if (FAILED(chain_->QueryInterface(IID_PPV_ARGS(&sc3)))) return AVERROR(ENOSYS);
+    const auto space = mode == 1 ? DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 : DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
+    UINT flags = 0;
+    HRESULT status = sc3->CheckColorSpaceSupport(space, &flags);
+    if (SUCCEEDED(status)) {
+        status = (flags & DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT) ? sc3->SetColorSpace1(space) : E_NOTIMPL;
+    }
+    sc3->Release();
+    return SUCCEEDED(status) ? 0 : AVERROR(ENOSYS);
+}
+
+int D3D11Presenter::nvphdrmeta(const DXGI_HDR_METADATA_HDR10* metadata) noexcept {
+    if (!chain_ || (metadata && hdrMode_ != 1)) return AVERROR(EINVAL);
+    IDXGISwapChain4* sc4 = nullptr;
+    if (FAILED(chain_->QueryInterface(IID_PPV_ARGS(&sc4)))) return AVERROR(ENOSYS);
+    DXGI_HDR_METADATA_HDR10 copy{};
+    if (metadata) copy = *metadata;
+    const HRESULT status = sc4->SetHDRMetaData(metadata ? DXGI_HDR_METADATA_TYPE_HDR10 : DXGI_HDR_METADATA_TYPE_NONE,
+        metadata ? sizeof(copy) : 0, metadata ? &copy : nullptr);
+    sc4->Release();
+    if (FAILED(status)) return AVERROR_EXTERNAL;
+    hdrMetadataValid_ = metadata != nullptr;
+    hdrMetadata_ = copy;
+    return 0;
+}
+
+int D3D11Presenter::nvphdr(int mode) noexcept {
+    if (!chain_ || (mode != 0 && mode != 1)) return AVERROR(EINVAL);
+    if (mode == hdrMode_) return 0;
+    if (mode == 1) {
+        // Avoid tagging PQ video when the actual containing display is in SDR mode.
+        IDXGIOutput* output = nullptr;
+        IDXGIOutput6* hdrOutput = nullptr;
+        DXGI_OUTPUT_DESC1 desc{};
+        bool enabled = false;
+        if (SUCCEEDED(chain_->GetContainingOutput(&output))) {
+            if (SUCCEEDED(output->QueryInterface(IID_PPV_ARGS(&hdrOutput)))) {
+                enabled = SUCCEEDED(hdrOutput->GetDesc1(&desc)) && desc.BitsPerColor >= 10 &&
+                    desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+                hdrOutput->Release();
+            }
+            output->Release();
+        }
+        if (!enabled) return AVERROR(ENOSYS);
+    }
+    DXGI_SWAP_CHAIN_DESC1 before{};
+    if (FAILED(chain_->GetDesc1(&before))) return AVERROR_EXTERNAL;
+    const auto nextFormat = mode == 1 ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_B8G8R8A8_UNORM;
+    const bool oldMetadataValid = hdrMetadataValid_;
+    const auto oldMetadata = hdrMetadata_;
+    if (mode == 0 && hdrMetadataValid_) nvphdrmeta(nullptr);
+    int status = nvpformat(before.Width, before.Height, nextFormat);
+    if (status >= 0) status = nvpcolorspace(mode);
+    if (status < 0) {
+        nvpformat(before.Width, before.Height, before.Format);
+        nvpcolorspace(hdrMode_);
+        if (oldMetadataValid) nvphdrmeta(&oldMetadata);
+        return status;
+    }
+    hdrMode_ = mode;
+    return 0;
+}
+
+int D3D11Presenter::nvpresize(UINT width, UINT height) noexcept {
+    const int status = nvpformat(width,height,DXGI_FORMAT_UNKNOWN);
+    if (status < 0 || hdrMode_ == 0) return status; // legacy SDR path unchanged
+    const int colors = nvpcolorspace(hdrMode_);
+    if (colors < 0) return colors;
+    if (hdrMetadataValid_) return nvphdrmeta(&hdrMetadata_);
     return 0;
 }
 
@@ -378,6 +468,8 @@ void D3D11Presenter::nvduniform(const NvColor& color, float uvX, float uvY) noex
     data[14] = uvX;
     data[15] = uvY;
     data[3] = color.p3ToSrgb ? 1.0f : 0.0f;
+    data[7] = color.chromaOffset;
+    data[11] = color.hlgToPq ? 1.0f : 0.0f;
     context_->Unmap(uniform_, 0);
 }
 
@@ -441,6 +533,38 @@ int D3D11Presenter::nvpdump(const char* path) noexcept {
 
 // 直接采样解码纹理并呈现。
 int D3D11Presenter::nvppresent(const NvPresentSrc& source) noexcept {
+    // Only GameStream requests VSR. Preserve the original rendering path exactly when off.
+    if (vsrEnabled_ && device_ && context_ && chain_ && source.texture && source.width>0 && source.height>0) {
+        HRESULT hr=DXGI_ERROR_UNSUPPORTED;
+        const bool full=source.color.rangeMin==0.0f;
+        if ((source.surface==NvSurface::nv12 || source.surface==NvSurface::p010) &&
+            !source.color.hlgToPq && !source.color.p3ToSrgb && !(hdrMode_ && full)) {
+            Microsoft::WRL::ComPtr<ID3D11Texture2D> back;
+            hr=chain_->GetBuffer(0,IID_PPV_ARGS(&back));
+            if (SUCCEEDED(hr)) {
+                D3D11_TEXTURE2D_DESC d{}; back->GetDesc(&d);
+                LONG w=static_cast<LONG>(d.Width), h=static_cast<LONG>(d.Height);
+                if (!stretch_) {
+                    if (int64_t(w)*source.height>int64_t(h)*source.width) w=MulDiv(h,source.width,source.height);
+                    else h=MulDiv(w,source.height,source.width);
+                }
+                const LONG l=(static_cast<LONG>(d.Width)-w)/2,t=(static_cast<LONG>(d.Height)-h)/2;
+                const RECT rect{l,t,l+w,t+h};
+                auto in=full?DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P709:DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709;
+                if (source.color.sourceSpace==0) in=full?DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P601:DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P601;
+                if (source.color.sourceSpace==2) in=full?DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P2020:DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P2020;
+                if (hdrMode_) in=DXGI_COLOR_SPACE_YCBCR_STUDIO_G2084_LEFT_P2020;
+                const auto out=hdrMode_?DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020:DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
+                hr=vsr_.blit(device_,context_,source.texture,source.textureIndex,source.width,source.height,back.Get(),rect,in,out,vsrFps_);
+            }
+        }
+        if (vsrLast_!=hr) {
+            std::fprintf(stderr,"MRG_SUNSHINE_VSR status=%s hr=0x%08lx vendor=0x%04x\n",
+                hr==S_OK?"driver-blit":hr==S_FALSE?"no-upscale":"fallback",static_cast<unsigned long>(hr),vsr_.vendor());
+            vsrLast_=hr;
+        }
+        if (hr==S_OK) return nvpflip();
+    }
     const int drawn = nvpdraw(source, source.width, source.height, 0, false);
     return drawn < 0 ? drawn : nvpflip();
 }
@@ -547,8 +671,8 @@ int D3D11Presenter::nvpdraw(const NvPresentSrc& source, int fullWidth, int fullH
         aspectH_ = fullHeight;
         aspectValid_ = true;
     }
-    const float scaleX = scaleX_;
-    const float scaleY = scaleY_;
+    const float scaleX = stretch_ ? 1.0f : scaleX_;
+    const float scaleY = stretch_ ? 1.0f : scaleY_;
     // 通过视口实现等比显示，UV 仍覆盖整幅纹理。
     const float width = static_cast<float>(outWidth);
     const float height = static_cast<float>(outHeight);
@@ -559,7 +683,8 @@ int D3D11Presenter::nvpdraw(const NvPresentSrc& source, int fullWidth, int fullH
     context_->RSSetViewports(1, &viewport);
 
     ID3D11RenderTargetView* targets[1] = {target_};
-    if (clear) {
+    // Flip-discard does not preserve letterbox pixels from the previous frame.
+    if (clear || (top == 0 && (scaleX < 1.0f || scaleY < 1.0f))) {
         const float black[4] = {0.0f, 0.0f, 0.0f, 1.0f};
         context_->ClearRenderTargetView(target_, black);
     }
@@ -593,6 +718,6 @@ int D3D11Presenter::nvpdraw(const NvPresentSrc& source, int fullWidth, int fullH
 // 提交交换链缓冲。
 int D3D11Presenter::nvpflip() noexcept {
     const HRESULT presented = chain_->Present(vsync_ ? 1 : 0, 0);
-    ++drawn_;
+    if (presented == S_OK) ++drawn_;
     return FAILED(presented) ? AVERROR_EXTERNAL : 0;
 }

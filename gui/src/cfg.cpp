@@ -97,6 +97,14 @@ std::filesystem::path appdir() {
     return std::filesystem::current_path() / L".mirrorage";
 }
 
+// 返回当前指针模式允许的样式参数。
+const wchar_t* curarg(const AppCfg& cfg) {
+    if (cfg.curmode != 1) return L"none";
+    if (cfg.curstyl == 1) return L"default";
+    if (cfg.curstyl == 2) return L"native";
+    return L"none";
+}
+
 // 生成默认主机档案。
 HostPrf defprf() {
     return {};
@@ -140,7 +148,7 @@ bool svcfg(const AppCfg& cfg) {
     if (cfg.hosts.empty()) return false;
     const int idx = (cfg.selidx >= 0 && cfg.selidx < static_cast<int>(cfg.hosts.size())) ? cfg.selidx : 0;
     const HostPrf& prf = cfg.hosts[static_cast<size_t>(idx)];
-    if (prf.rdp) return true;
+    if (prf.rdp || prf.moon) return true;
     std::ostringstream ss;
     ss << "# Mirrorage config\n";
     if (!trmstr(prf.host).empty()) ss << "host=" << clnval(trmstr(prf.host)) << "\n";
@@ -235,7 +243,27 @@ void ldprfs(AppCfg& cfg) {
             else if (key == L"drppath") p.drppath = val;
             else if (key == L"macsrc") p.macsrc = val;
             else if (key == L"locdir") p.locdir = val;
-            else if (key == L"protocol") p.rdp = val == L"rdp";
+            else if (key == L"protocol") { p.rdp = val == L"rdp"; p.moon = val == L"moonlight"; }
+            else if (key == L"moon-output") prsintl(val, p.ml.output);
+            else if (key == L"moon-physical-mode") prsintl(val,p.ml.physicalMode);
+            else if (key == L"moon-display-target") p.ml.displayTarget = val;
+            else if (key == L"moon-mac") p.ml.mac = val;
+            else if (key == L"moon-app") p.ml.app = val;
+            else if (key == L"moon-app-id") { prsintl(val,p.ml.appId); p.ml.appId=std::max(0,p.ml.appId); }
+            else if (key == L"moon-width") prsintl(val, p.ml.width);
+            else if (key == L"moon-height") prsintl(val, p.ml.height);
+            else if (key == L"moon-fps") prsintl(val, p.ml.fps);
+            else if (key == L"moon-bitrate") prsintl(val, p.ml.bitrate);
+            else if (key == L"moon-codec") prsintl(val, p.ml.codec);
+            else if (key == L"moon-decoder") prsintl(val, p.ml.decoder);
+            else if (key == L"moon-window") prsintl(val, p.ml.window);
+            else if (key == L"moon-audio") prsintl(val, p.ml.audio);
+            else if (key == L"moon-hdr") prsbool(val, p.ml.hdr);
+            else if (key == L"moon-yuv444") prsbool(val, p.ml.yuv444);
+            else if (key == L"moon-vsync") prsbool(val, p.ml.vsync);
+            else if (key == L"moon-hostAudio") prsbool(val, p.ml.hostAudio);
+            else if (key == L"moon-stats") prsbool(val, p.ml.stats);
+            else if (key.rfind(L"moon-option-", 0) == 0 && key.size() > 12) p.ml.advanced.emplace(key.substr(12), val);
             else if (key == L"rdp-sizing") prsintl(val, p.rd.sizing);
             else if (key == L"rdp-width") prsintl(val, p.rd.width);
             else if (key == L"rdp-height") prsintl(val, p.rd.height);
@@ -351,7 +379,26 @@ bool svprfs(const AppCfg& cfg) {
         ss << "drppath=" << clnval(p.drppath) << "\n";
         ss << "macsrc=" << clnval(p.macsrc) << "\n";
         ss << "locdir=" << clnval(p.locdir) << "\n";
-        if (p.rdp) {
+        if (p.moon) {
+            ss << "protocol=moonlight\nmoon-app=" << clnval(p.ml.app) << "\nmoon-app-id=" << p.ml.appId << "\n";
+            ss << "moon-physical-mode=" << p.ml.physicalMode << "\n";
+            ss << "moon-output=" << p.ml.output << "\nmoon-display-target=" << clnval(p.ml.displayTarget) << "\n";
+            ss << "moon-mac=" << clnval(p.ml.mac) << "\n";
+            ss << "moon-width=" << p.ml.width << "\n";
+            ss << "moon-height=" << p.ml.height << "\n";
+            ss << "moon-fps=" << p.ml.fps << "\n";
+            ss << "moon-bitrate=" << p.ml.bitrate << "\n";
+            ss << "moon-codec=" << p.ml.codec << "\n";
+            ss << "moon-decoder=" << p.ml.decoder << "\n";
+            ss << "moon-window=" << p.ml.window << "\n";
+            ss << "moon-audio=" << p.ml.audio << "\n";
+            ss << "moon-hdr=" << p.ml.hdr << "\n";
+            ss << "moon-yuv444=" << p.ml.yuv444 << "\n";
+            ss << "moon-vsync=" << p.ml.vsync << "\n";
+            ss << "moon-hostAudio=" << p.ml.hostAudio << "\n";
+            ss << "moon-stats=" << p.ml.stats << "\n";
+            for (const auto& entry : p.ml.advanced) ss << "moon-option-" << clnval(entry.first) << "=" << clnval(entry.second) << "\n";
+        } else if (p.rdp) {
             const auto& r = p.rd;
             ss << "protocol=rdp\n";
             ss << "rdp-sizing=" << r.sizing << "\n";

@@ -9,7 +9,8 @@
 #include <windows.h>
 
 // DXGI 1.3 提供帧延迟可等待对象（IDXGISwapChain2）。
-#include <dxgi1_3.h>
+#include <dxgi1_6.h>
+#include "vsr.h"
 
 #include <cstdint>
 
@@ -35,10 +36,13 @@ enum class NvSurface {
 
 // 色彩转换参数，由调用方依据码流元数据填写。
 struct NvColor {
+    int sourceSpace = 1;
     float matrix[9];  // RGB = matrix * (Y, Cb, Cr) 的行主序矩阵
     float rangeMin;   // 有限范围时的黑电平（归一化），全范围取 0
     float rangeScale; // 有限范围时的缩放，全范围取 1
     bool p3ToSrgb = false;
+    float chromaOffset = 0.0f;
+    bool hlgToPq = false;
 };
 
 // 由色彩空间与范围给出转换参数。
@@ -67,6 +71,8 @@ public:
 
     // 在窗口大小变化后重建交换链缓冲。
     int nvpresize(UINT width, UINT height) noexcept;
+    int nvphdr(int mode) noexcept;
+    int nvphdrmeta(const DXGI_HDR_METADATA_HDR10* metadata) noexcept;
 
     // 直接采样解码纹理并呈现一帧。
     int nvppresent(const NvPresentSrc& source) noexcept;
@@ -85,6 +91,8 @@ public:
 
     // 设置是否等待垂直同步。关闭后帧率不受刷新率限制，用于延迟优先场景。
     void nvpvsync(bool enabled) noexcept { vsync_ = enabled; }
+    void nvpvsr(bool enabled, unsigned fps) noexcept { if (!enabled || vsrFps_ != fps) vsr_.reset(); vsrEnabled_=enabled; vsrFps_=fps?fps:60; vsrLast_=E_PENDING; }
+    void nvpstretch(bool enabled) noexcept { stretch_ = enabled; }
 
     // 释放全部呈现资源。
     void nvpstop() noexcept;
@@ -92,6 +100,8 @@ public:
 private:
     // 绘制一个画面条带。
     int nvpdraw(const NvPresentSrc& source, int fullWidth, int fullHeight, int top, bool clear) noexcept;
+    int nvpformat(UINT width, UINT height, DXGI_FORMAT format) noexcept;
+    int nvpcolorspace(int mode) noexcept;
     // 提交交换链缓冲。
     int nvpflip() noexcept;
 
@@ -133,6 +143,14 @@ private:
     UINT outHeight_ = 0;
     // 是否等待垂直同步。
     bool vsync_ = true;
+    bool stretch_ = false;
+    bool vsrEnabled_ = false;
+    UINT vsrFps_ = 60;
+    HRESULT vsrLast_ = E_PENDING;
+    D3D11Vsr vsr_;
+    int hdrMode_ = 0;
+    bool hdrMetadataValid_ = false;
+    DXGI_HDR_METADATA_HDR10 hdrMetadata_{};
     // 画面比例缓存。
     float scaleX_ = 1.0f;
     float scaleY_ = 1.0f;

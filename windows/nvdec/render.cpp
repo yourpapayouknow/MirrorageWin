@@ -19,6 +19,9 @@ struct RenderSession::Impl {
     uint64_t presented = 0;
     int lastFormat = -1;
     bool colorLogged = false;
+    bool gameStream = false;
+    int hdrMode = 0;
+    uint64_t decoded = 0;
 };
 
 namespace {
@@ -64,7 +67,7 @@ bool surfaceOf(int dxgiFormat, NvSurface* out) {
 }
 
 // 读取硬解纹理描述。
-bool nvsrc(const AVFrame& frame, int space, bool fullRange, NvPresentSrc& source, int& format) {
+bool nvsrc(const AVFrame& frame, int space, bool fullRange, NvPresentSrc& source, int& format, int hdrMode) {
     auto* texture = reinterpret_cast<ID3D11Texture2D*>(frame.data[0]);
     if (texture == nullptr) {
         return false;
@@ -83,6 +86,28 @@ bool nvsrc(const AVFrame& frame, int space, bool fullRange, NvPresentSrc& source
     source.color = nvdcolors(space, fullRange || frame.color_range == AVCOL_RANGE_JPEG);
     source.color.p3ToSrgb = frame.color_primaries == AVCOL_PRI_SMPTE432
         && frame.color_trc == AVCOL_TRC_IEC61966_2_1;
+    if (hdrMode != 0) {
+        // HDR10 is BT.2020 nonconstant-luminance YCbCr with PQ transfer.
+        // Use exact 10-bit studio-swing luma/chroma scales for PQ, leaving the
+        // established Apple SDR conversion untouched.
+        if (source.surface != NvSurface::p010 && source.surface != NvSurface::y410) return false;
+        // Some hosts fall back to PQ when HLG is requested. Use labelled frame metadata first.
+        if (frame.color_trc != AVCOL_TRC_UNSPECIFIED && frame.color_trc != AVCOL_TRC_SMPTE2084 &&
+            frame.color_trc != AVCOL_TRC_ARIB_STD_B67) return false;
+        const bool full = fullRange || frame.color_range == AVCOL_RANGE_JPEG;
+        source.color = nvdcolors(2, full);
+        source.color.hlgToPq = frame.color_trc == AVCOL_TRC_ARIB_STD_B67 ||
+            (frame.color_trc == AVCOL_TRC_UNSPECIFIED && hdrMode == 2);
+        source.color.chromaOffset = 0.5f - 512.0f/1023.0f;
+        if (!full) {
+            source.color.rangeMin = -64.0f/876.0f;
+            source.color.rangeScale = 1023.0f/876.0f;
+            for (int row = 0; row < 3; ++row) {
+                source.color.matrix[3*row+1] *= 1023.0f/896.0f;
+                source.color.matrix[3*row+2] *= 1023.0f/896.0f;
+            }
+        }
+    }
     return true;
 }
 
@@ -115,9 +140,10 @@ void RenderSession::rndstop() noexcept {
 
 // 建立设备、呈现器与解码器。
 int RenderSession::rndopen(HWND window, int adapterIndex, int codec, int clockRate,
-                           const uint8_t* config, size_t configSize, unsigned bands) noexcept {
+                           const uint8_t* config, size_t configSize, unsigned bands, bool gameStream) noexcept {
     if (window == nullptr || adapterIndex < 0 || clockRate <= 0 ||
-        config == nullptr || configSize == 0 || bands == 0 || bands > 4) {
+        (!gameStream && configSize == 0) || (configSize && !config) || bands == 0 || bands > 4 ||
+        codec < 0 || codec > (gameStream ? 2 : 1)) {
         return AVERROR(EINVAL);
     }
     rndstop();
@@ -127,6 +153,7 @@ int RenderSession::rndopen(HWND window, int adapterIndex, int codec, int clockRa
     }
     impl_ = impl;
     impl->bands = bands;
+    impl->gameStream = gameStream;
     impl->window = window;
     const int created = createDevice(adapterIndex, &impl->device, &impl->context);
     if (created < 0) {
@@ -141,9 +168,9 @@ int RenderSession::rndopen(HWND window, int adapterIndex, int codec, int clockRa
             return AVERROR(ENOMEM);
         }
     }
-    const int status = impl->decoder.nvdinit(codec == 0 ? NvCodec::hevc : NvCodec::avc,
+    const int status = impl->decoder.nvdinit(codec == 0 ? NvCodec::hevc : codec == 1 ? NvCodec::avc : NvCodec::av1,
                                              impl->device, impl->context, clockRate,
-                                             config, configSize, &RenderSession::onframe, impl);
+                                             config, configSize, &RenderSession::onframe, impl, gameStream);
     if (status < 0) {
         std::fprintf(stderr, "decoder init failed=%d (configSize=%zu)\n", status, configSize);
         rndstop();
@@ -162,6 +189,7 @@ int RenderSession::rndopen(HWND window, int adapterIndex, int codec, int clockRa
 // 接收硬解纹理。
 int RenderSession::onframe(void* user, const AVFrame& frame) noexcept {
     auto& impl = *static_cast<Impl*>(user);
+    ++impl.decoded;
     if (!impl.colorLogged) {
         std::fprintf(stderr, "video color: primaries=%d transfer=%d matrix=%d range=%d\n",
                      frame.color_primaries, frame.color_trc, frame.colorspace, frame.color_range);
@@ -183,7 +211,7 @@ int RenderSession::onframe(void* user, const AVFrame& frame) noexcept {
             if (impl.tracks[i]->data[0] == nullptr) {
                 return 0;
             }
-            if (!nvsrc(*impl.tracks[i], impl.colorSpace, impl.fullRange, sources[i], impl.lastFormat)) {
+            if (!nvsrc(*impl.tracks[i], impl.colorSpace, impl.fullRange, sources[i], impl.lastFormat, impl.hdrMode)) {
                 return AVERROR(ENOSYS);
             }
         }
@@ -199,11 +227,12 @@ int RenderSession::onframe(void* user, const AVFrame& frame) noexcept {
         return status;
     }
     NvPresentSrc source{};
-    if (!nvsrc(frame, impl.colorSpace, impl.fullRange, source, impl.lastFormat)) {
+    if (!nvsrc(frame, impl.colorSpace, impl.fullRange, source, impl.lastFormat, impl.hdrMode)) {
         return AVERROR(ENOSYS);
     }
+    const auto before = impl.presenter.nvdrawn();
     const int status = impl.presenter.nvppresent(source);
-    if (status == 0) {
+    if (status == 0 && (!impl.gameStream || (IsWindowVisible(impl.window) && !IsIconic(impl.window) && impl.presenter.nvdrawn() > before))) {
         ++impl.presented;
     }
     return status;
@@ -229,6 +258,27 @@ int RenderSession::rndbpush(const uint8_t* data, size_t size, int64_t pts, bool 
     }
     const int status = impl_->decoder.nvdpush(data, size, pts, sync);
     return status < 0 ? status : static_cast<int>(impl_->presented - before);
+}
+
+int RenderSession::rndgspush(const uint8_t* data,size_t size,int64_t pts,bool sync) noexcept {
+    if (!impl_ || !impl_->gameStream) return AVERROR(EINVAL);
+    const auto before=impl_->presented;
+    const int status=impl_->decoder.nvdrawpush(data,size,pts,sync);
+    return status<0?status:static_cast<int>(impl_->presented-before);
+}
+uint64_t RenderSession::rndgsdecoded() const noexcept {
+    return impl_ ? impl_->decoded : 0;
+}
+int RenderSession::rndhdr(int mode) noexcept {
+    if (!impl_ || !impl_->gameStream) return AVERROR(EINVAL);
+    if (mode < 0 || mode > 2) return AVERROR(EINVAL);
+    const int status = impl_->presenter.nvphdr(mode ? 1 : 0);
+    if (status >= 0) impl_->hdrMode = mode;
+    return status;
+}
+int RenderSession::rndhdrmeta(const DXGI_HDR_METADATA_HDR10* metadata) noexcept {
+    if (!impl_ || !impl_->gameStream) return AVERROR(EINVAL);
+    return impl_->presenter.nvphdrmeta(metadata);
 }
 
 // 结束输入并呈现剩余帧。
@@ -277,6 +327,23 @@ int RenderSession::rndformat() const noexcept {
 }
 
 // 控制垂直同步。
+// Only used when enhancement is explicitly requested on a multi-GPU system.
+// Match the same DXGI adapter ordinal, device flags and driver extension as the actual session.
+extern "C" __declspec(dllexport) int rndvsrprobe(int adapter, int w, int h, int fps, int tenBit, int hdr) noexcept {
+    if(adapter<0||w<=0||h<=0||fps<=0) return 0;
+    Microsoft::WRL::ComPtr<ID3D11Device> device; Microsoft::WRL::ComPtr<ID3D11DeviceContext> ctx;
+    if(createDevice(adapter,&device,&ctx)<0) return 0;
+    return D3D11Vsr::probe(device.Get(),ctx.Get(),static_cast<UINT>(w),static_cast<UINT>(h),static_cast<UINT>(fps),tenBit!=0,hdr!=0)==S_OK;
+}
+
+void RenderSession::rndvsr(bool enabled, unsigned fps) noexcept {
+    if (impl_) impl_->presenter.nvpvsr(enabled,fps);
+}
+
+void RenderSession::rndstretch(bool enabled) noexcept {
+    if (impl_) impl_->presenter.nvpstretch(enabled);
+}
+
 void RenderSession::rndvsync(bool enabled) noexcept {
     if (impl_ != nullptr) {
         impl_->presenter.nvpvsync(enabled);

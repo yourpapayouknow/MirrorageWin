@@ -21,3 +21,7 @@ Mirrorage 的 Rust 后端与 Windows GUI 随本仓库分发。项目许可见 [A
 - [rootshell-vnc](https://github.com/rootshell-vnc/rootshell-vnc) `dda3c70ac3e9b18151734b9051752a773a07519c`，MIT。参考富剪贴板、原生文件拖放和多条带测试。
 - [iShareScreen](https://github.com/renegadelink/iShareScreen) `9ab40d3a3151524f954cff9d6239d891197c1705`，AGPL-3.0-or-later。参考 Apple 高性能协议、输入和剪贴板。
 - [Moonlight Qt](https://github.com/moonlight-stream/moonlight-qt) `d0ce158513ee2033ae7c80ce37963a4c0ac6934d`。参考 Windows D3D11 设备、解码帧池和 DXGI 呈现，许可见原项目。
+
+- Sunshine 原生串流静态链接 [Moonlight V+ common-c](https://github.com/qiin2333/moonlight-common-c/tree/39e442e1f30c5687bab370f82f9f908063c8113f)（GPL-3.0），使用 OpenSSL、Opus、Mirrorage 媒体组件。协议功能参考 [Moonlight V+](https://github.com/qiin2333/moonlight-qt/tree/4b5efe28aab44ab0755b5b4f9519e4cd4d4112d9)，客户端界面及运行时无需 Qt。对应源码、许可及下载说明见 [SOURCES](windows/moonlight/SOURCES.txt)、[COPYING](windows/moonlight/COPYING) 与[第三方声明](windows/moonlight/THIRD-PARTY.txt)。
+- FFmpeg 动态库中的 AV1 软件解码器来自 [dav1d 1.5.5](https://download.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz)，BSD-2-Clause。HTTP 解析器来自 [picohttpparser](https://github.com/h2o/picohttpparser/tree/dd573d8fa9264c646a400e96ce9f07dea6f156e4)，MIT。
+- 可选 PyroWave 解码仅收录固定版本 [API 声明头](https://github.com/AlkaidLab/pyrowave/tree/cc91cbf6363721d19d135d05ca8e3d8665ea6afd)，MIT AND GPL-3.0-only；默认安装包不提供其 DLL 与 Vulkan 运行库。

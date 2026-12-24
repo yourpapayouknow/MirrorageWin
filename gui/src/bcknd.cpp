@@ -1,4 +1,6 @@
 #include "head.h"
+#include "moon_backend.h"
+
 
 namespace mrg {
 namespace {
@@ -113,7 +115,7 @@ void emitlin(const std::string& raw, HWND hwnd, UINT msg, DWORD fingerprintPid) 
 
 // 通用管道子进程执行器。
 bool spwnpip(const std::wstring& exe, const std::wstring& args, bool needin,
-             HANDLE& outproc, HANDLE& outread, HANDLE& outin, bool rdp) {
+             HANDLE& outproc, HANDLE& outread, HANDLE& outin, bool rdp, bool noConsole = false) {
     // RDP 与 AppleVNC 的默认项和指纹分开，Windows 凭据仍由系统提供。
     std::vector<wchar_t> env;
     if (rdp) {
@@ -166,9 +168,28 @@ bool spwnpip(const std::wstring& exe, const std::wstring& args, bool needin,
         cmdline += args;
     }
     PROCESS_INFORMATION pi{};
-    const BOOL ok = CreateProcessW(exe.c_str(), cmdline.data(), nullptr, nullptr, TRUE,
-                                   CREATE_NO_WINDOW | (rdp ? CREATE_UNICODE_ENVIRONMENT : 0),
-                                   rdp ? env.data() : nullptr, nullptr, &si, &pi);
+    // A console-subsystem program started with CREATE_NO_WINDOW can still get a
+    // background conhost. Our native session needs only the inherited pipes.
+    // DETACHED_PROCESS creates neither a console nor a terminal host.
+    BOOL ok = FALSE;
+    if (noConsole && needin) {
+        STARTUPINFOEXW sx{}; sx.StartupInfo = si; sx.StartupInfo.cb = sizeof(sx);
+        SIZE_T bytes = 0; InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
+        std::vector<BYTE> storage(bytes);
+        sx.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+        if (InitializeProcThreadAttributeList(sx.lpAttributeList, 1, 0, &bytes)) {
+            HANDLE pipes[] = {rdin, wrout};
+            if (UpdateProcThreadAttribute(sx.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                          pipes, sizeof(pipes), nullptr, nullptr))
+                ok = CreateProcessW(exe.c_str(), cmdline.data(), nullptr, nullptr, TRUE,
+                                    DETACHED_PROCESS | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr, &sx.StartupInfo, &pi);
+            DeleteProcThreadAttributeList(sx.lpAttributeList);
+        }
+    } else {
+        ok = CreateProcessW(exe.c_str(), cmdline.data(), nullptr, nullptr, TRUE,
+                            CREATE_NO_WINDOW | (rdp ? CREATE_UNICODE_ENVIRONMENT : 0),
+                            rdp ? env.data() : nullptr, nullptr, &si, &pi);
+    }
     CloseHandle(wrout);
     if (rdin) CloseHandle(rdin);
     if (!ok) {
@@ -267,16 +288,9 @@ std::wstring bldprb(const HostPrf& prf) {
     return cmd;
 }
 
-// 返回当前指针模式允许的样式参数。
-const wchar_t* curarg(const AppCfg& cfg) {
-    if (cfg.curmode != 1) return L"none";
-    if (cfg.curstyl == 1) return L"default";
-    if (cfg.curstyl == 2) return L"native";
-    return L"none";
-}
-
 // 校验活动显示源，备用字段可保留其旧值。
 std::wstring vldlive(const HostPrf& prf) {
+    if (prf.moon) return moonValidate(prf);
     const auto uintval = [](const std::wstring& value, bool positive) {
         if (value.empty() || value.find_first_not_of(L"0123456789") != std::wstring::npos) return false;
         try {
@@ -312,6 +326,7 @@ std::wstring vldlive(const HostPrf& prf) {
 // 构造在线桌面会话参数。
 std::wstring bldlive(const AppCfg& cfg, const HostPrf& prf, const std::wstring& pass,
                      const std::wstring& fp, bool savepass) {
+    if (prf.moon) return {};  // Sunshine uses a versioned stdin profile instead of argv.
     std::wstring cmd;
     if (prf.rdp) addarg(cmd, L"--rdp");
     addarg(cmd, L"--host", trmstr(prf.host));
@@ -494,13 +509,13 @@ void runprb(const std::wstring& exe, const std::wstring& args, HWND hwnd, bool r
 }
 
 // 启动后端流进程并监听日志与指纹确认。
-bool lchproc(SessCtx& ctx, const std::wstring& exe, const std::wstring& args, HWND hwnd, bool isdnld, bool rdp) {
+bool lchproc(SessCtx& ctx, const std::wstring& exe, const std::wstring& args, HWND hwnd, bool isdnld, bool rdp, bool moon) {
     stpproc(ctx);
     prepfmp(L"");
     HANDLE hproc = nullptr;
     HANDLE hread = nullptr;
     HANDLE hstdin = nullptr;
-    if (!spwnpip(exe, args, true, hproc, hread, hstdin, rdp)) return false;
+    if (!spwnpip(exe, args, true, hproc, hread, hstdin, rdp, moon)) return false;
     const DWORD pid = GetProcessId(hproc);
 
     {
@@ -509,19 +524,26 @@ bool lchproc(SessCtx& ctx, const std::wstring& exe, const std::wstring& args, HW
         ctx.pid = pid;
         ctx.hstdin = hstdin;
         ctx.isdnld = isdnld;
+        ctx.moonSession = moon;
+        if(moon) for(auto& c:ctx.moonCounters)c.store(0);
         ctx.stopping = false;
         ctx.running = true;
     }
 
-    ctx.reader = std::thread([&ctx, hproc, hread, hwnd, isdnld, fingerprintPid = pid]() {
+    ctx.reader = std::thread([&ctx, hproc, hread, hwnd, isdnld, moon, fingerprintPid = pid]() {
         std::string buf;
         char chunk[1024]{};
         DWORD nread = 0;
-        while (ReadFile(hread, chunk, sizeof(chunk), &nread, nullptr) && nread > 0) {
+        for (;;) {
+            if (!ReadFile(hread, chunk, sizeof(chunk), &nread, nullptr) || nread == 0) break;
             buf.append(chunk, nread);
             size_t pos = 0;
             while ((pos = buf.find('\n')) != std::string::npos) {
-                emitlin(buf.substr(0, pos), hwnd, kMsgSesLog, fingerprintPid);
+                const auto line=buf.substr(0,pos);
+                if(moon && line.rfind("MRG_SUNSHINE_STATS ",0)==0){
+                    std::istringstream in(line.substr(19));uint64_t v;
+                    for(auto& c:ctx.moonCounters)if(in>>v)c.store(v);
+                } else emitlin(line,hwnd,kMsgSesLog,moon ? 0 : fingerprintPid);
                 buf.erase(0, pos + 1);
             }
             if (buf.find(" [y/N]") != std::string::npos) {
@@ -545,7 +567,7 @@ bool lchproc(SessCtx& ctx, const std::wstring& exe, const std::wstring& args, HW
             ctx.hproc = nullptr;
             ctx.running = false;
         }
-        postmsg(hwnd, kMsgSesEnd, static_cast<int>(code), !ctx.stopping && code == 0,
+        postmsg(hwnd, kMsgSesEnd, static_cast<int>(code), moon ? code == 0 : (!ctx.stopping && code == 0),
                 isdnld ? L"download" : L"session");
     });
     return true;
@@ -590,12 +612,28 @@ bool opnssh(const HostPrf& prf) {
     return true;
 }
 
+// Close the anonymous control pipe without killing the worker. Moonlight must
+// still release input, stop its connection and optionally quit the host app.
+bool moonRequestDisconnect(SessCtx& ctx) {
+    std::lock_guard<std::mutex> lock(ctx.mtx);
+    if(!ctx.moonSession||!ctx.running.load()||!ctx.hproc)return false;
+    ctx.stopping=true;
+    if(ctx.hstdin){CloseHandle(ctx.hstdin);ctx.hstdin=nullptr;}
+    return true;
+}
+
 // 停止运行中后端进程并回收读取线程。
 void stpproc(SessCtx& ctx) {
     {
         std::lock_guard<std::mutex> lock(ctx.mtx);
         ctx.stopping = true;
-        if (ctx.hproc) TerminateProcess(ctx.hproc, 0);
+        if (ctx.hproc && ctx.moonSession) {
+            // Closing stdin requests a graceful local disconnect in the Rust backend.
+            if(ctx.hstdin){CloseHandle(ctx.hstdin);ctx.hstdin=nullptr;}
+            // The verified remote cancel exchange may spend up to 26 seconds
+            // on authenticated requests and host application teardown.
+            if(WaitForSingleObject(ctx.hproc,45000)==WAIT_TIMEOUT)TerminateProcess(ctx.hproc,ERROR_TIMEOUT);
+        } else if(ctx.hproc) TerminateProcess(ctx.hproc,0);
         if (ctx.hstdin) {
             CloseHandle(ctx.hstdin);
             ctx.hstdin = nullptr;

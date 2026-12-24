@@ -6,6 +6,7 @@ mod default_cursors;
 mod download;
 mod live;
 mod mac_cursors;
+mod moon;
 mod offline;
 mod options;
 mod perf_hud;
@@ -28,6 +29,9 @@ use crate::options::Options;
 fn main() -> Result<()> {
     let matches = Options::command().get_matches();
     let mut options = Options::from_arg_matches(&matches)?;
+    if options.moon_session {
+        return moon::run();
+    }
     config::apply(&mut options, &matches);
     if options.rdp {
         let port = if matches.value_source("port") == Some(clap::parser::ValueSource::DefaultValue)

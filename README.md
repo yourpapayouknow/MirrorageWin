@@ -4,7 +4,7 @@
 
 # MirrorageWin
 
-*连接 Windows RDP 与 macOS 屏幕共享的原生远程桌面客户端*
+*支持 Windows RDP、macOS 屏幕共享与 Sunshine 串流的原生远程桌面客户端*
 
 <img src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20x64-blue.svg?style=flat-square" alt="平台：Windows x64" />
 <img src="https://img.shields.io/badge/%E5%90%8E%E7%AB%AF-Rust-orange.svg?style=flat-square" alt="后端：Rust" />
@@ -14,7 +14,7 @@
 
 ---
 
-在同一个界面里添加 Windows 和 Mac 主机。原生 GUI 负责连接与设置，Rust 后端处理会话、输入和串流。
+在同一个界面里添加 RDP、Apple 屏幕共享或 Sunshine 主机。Sunshine 在 Mirrorage 内配对、读取应用和串流，其余连接沿用原后端。
 
 *Tips：GUI也是超低占用的。*
 
@@ -24,14 +24,15 @@
 | --- | --- |
 | Windows RDP | D3D11 硬件解码、可靠 UDP 与 TCP 回退、动态分辨率与缩放、键鼠和系统快捷键、剪贴板、麦克风与本地磁盘重定向 |
 | macOS Apple VNC | Apple 高性能串流、HEVC 硬件解码、DXGI 呈现、系统音频、剪贴板与文件拖放 |
+| Sunshine / 兼容服务端 | PIN 配对、应用列表、串流、每台主机独立的画质/网络/输入设置；扩展能力取决于服务端 |
 
 ## 快速开始
 
-从 [GitHub 发布页](https://github.com/yourpapayouknow/MirrorageWin/releases/latest) 下载 Windows x64 安装包。
+从 [GitHub 发布页](https://github.com/yourpapayouknow/MirrorageWin/releases/latest) 下载 Windows x64 安装包。v0.2.0 起支持 Sunshine 串流。
 
 - **推荐：`MirrorageSetup.exe`**。双击后选择简体中文或 English、浏览安装目录。
 - **`MirrorageWin.msi`**：标准 Windows Installer，支持双击安装或自动部署。与 EXE 安装的是同一个产品，任选一种。
-- **`MirrorageWin.zip`**：免安装，解压整个 ZIP 后运行 `mirrorage-gui.exe`。
+- **`MirrorageWin.zip`**：免安装，完整解压后运行 `mirrorage-gui.exe`。Sunshine 使用同一程序，无需另装 Moonlight。
 
 ### 使用代码助手构建
 
@@ -55,24 +56,30 @@ git clone https://github.com/yourpapayouknow/MirrorageWin.git
 cd MirrorageWin
 
 cargo build --release --locked -p mirrorage-cli
-cmake -S gui -B build/gui -G "Visual Studio 17 2022" -A x64
+cmake -S gui -B build/gui -G "Visual Studio 17 2022" -A x64 \
+  -DMRG_FFMPEG_INCLUDE_DIR=C:/sdk/mirrorage-ffmpeg/include \
+  -DMRG_MEDIA_RUNTIME_DIR=C:/sdk/mirrorage-runtime
 cmake --build build/gui --config Release
 ```
 
-本机打包的依赖只放在 `build/runtime-windows-x64/`：配套的桥接库和两份 FFmpeg DLL，加上同一 x64 VC 运行库的 `msvcp140.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`。FFmpeg 需支持 HEVC D3D11VA 与 AAC 解码；从源码构建依赖见 [D3D11 硬解桥接](windows/nvdec/BUILD.md)。
+Sunshine 的 GameStream 协议由现有 Rust 后端按需加载原生模块运行；配对与目录在 GUI 内完成；构建依赖由 CMake 按固定版本获取，无需 Qt SDK。离线构建可用 `MRG_COMMON_SOURCE` 指向含子模块的协议源码，用 `MRG_WINDOWS_DEPS` 指向已解压的 Windows x64 SDK，版本见 [原生组件来源](windows/moonlight/SOURCES.txt)。
+
+构建前先按 [FFmpeg 与 D3D11 构建说明](windows/nvdec/BUILD.md) 准备与 v0.2.0 兼容的 FFmpeg SDK（包含 HEVC RExt/AAC、H.264、HEVC、AV1 和 dav1d）。示例中 SDK 为 `C:/sdk/mirrorage-ffmpeg`，五个运行库 DLL 放在 `C:/sdk/mirrorage-runtime`，实际安装路径可自选。两个 DLL、开发头及 x64 MSVC 导入库须来自同一版本；将 x64 VC 运行库的 `msvcp140.dll`、`vcruntime140.dll`、`vcruntime140_1.dll` 放入同一运行时目录。Apple 与 Sunshine 共用的 D3D11 桥由 CMake 从当前源码编译。
 
 ```bash
 mkdir -p build/run &&
-cp target/release/mirrorage.exe build/gui/Release/mirrorage-gui.exe build/run/ &&
-cp build/runtime-windows-x64/{mirrorage-nvdec-bridge,avcodec-63,avutil-61,msvcp140,vcruntime140,vcruntime140_1}.dll build/run/ &&
+cp target/release/mirrorage.exe build/gui/Release/{mirrorage-gui.exe,mirrorage-moon.dll,mirrorage-nvdec-bridge.dll,libcrypto-3-x64.dll,libssl-3-x64.dll,opus.dll} build/run/ &&
+cp /c/sdk/mirrorage-runtime/{avcodec-63,avutil-61,msvcp140,vcruntime140,vcruntime140_1}.dll build/run/ &&
 ./build/run/mirrorage-gui.exe
 ```
 
+调试安装用 `cmake --build build/gui --config Release --target native-test-package`：输出 `build/gui/Release/Mirrorage-native-test.zip`，含当前 Rust 后端与匹配的原生库，不需要 WiX 或 Inno Setup。解压到独立目录即可比较新旧版本。
+
 ### 重新打包
 
-应用未改动时，只重打安装器。确认上一版安装包中的 GUI、两份 CLI、许可与 `build/runtime-windows-x64/` 的六个 DLL 均通过发行校验；不要为打包而重新编译 FFmpeg。CMake 配置使用 `MIRRORAGE_RUNTIME_DIR` 指定已校验的 CLI 与许可目录，`MIRRORAGE_PREBUILT_GUI` 指定已校验的 GUI，`MIRRORAGE_INSTALLER_VERSION` 指定新安装器版本。
+应用未改动时，只重打安装器。确认已验收且支持原生 Sunshine 的 GUI、两份 CLI、项目串流模块、本次构建的 D3D11 桥、许可与 `MRG_MEDIA_RUNTIME_DIR` 的五个 DLL 均通过发行校验；不要为打包而重新编译 FFmpeg。CMake 配置使用 `MIRRORAGE_RUNTIME_DIR` 指定已校验的 CLI 与许可目录，`MIRRORAGE_PREBUILT_GUI` 指定已校验的 GUI，`MIRRORAGE_INSTALLER_VERSION` 指定新安装器版本。
 
-WiX 7 的 UI 扩展路径用 `WIX_UI_EXTENSION` 指定；构建 EXE 需 Inno Setup 6.7.4，路径为 `INNO_SETUP_COMPILER`。构建 Release 的 `installer` 目标输出 `MirrorageWin.msi`，`setup` 目标将同一 MSI 嵌入 `MirrorageSetup.exe`。对应的 MSI 可留作维护时的安装源。
+WiX 7 的 UI 扩展路径用 `WIX_UI_EXTENSION` 指定；构建 EXE 需 Inno Setup 6.7.4，路径为 `INNO_SETUP_COMPILER`。构建 Release 的 `installer` 目标输出 `MirrorageWin.msi`，`setup` 目标将同一 MSI 嵌入 `MirrorageSetup.exe`。`portable` 目标输出离线免安装的 `MirrorageWin.zip`。对应的 MSI 可留作维护时的安装源。
 
 ## 项目结构
 
@@ -90,6 +97,9 @@ WiX 7 的 UI 扩展路径用 `WIX_UI_EXTENSION` 指定；构建 EXE 需 Inno Set
 
 ## 日常使用
 
+- **连接 Sunshine**　在 **添加主机** 中选择 Sunshine，填入地址或使用表单内的局域网发现。点 **PIN 配对**，把四位 PIN 输入服务端的配对页，再保存主机。打开这台主机，直接点应用封面开始串流。
+- **Sunshine 串流设置**　选中 Sunshine 主机，点左下角 **设置**，即可为每台主机单独保存分辨率、帧率和码率。标准 Sunshine 提供基础串流；若使用 Foundation Sunshine，双向图片剪贴板、麦克风回传、主机文件共享和自适应码率等扩展取决于服务端支持。
+- **Sunshine (English)**　In **Add Host**, select Sunshine and enter an address or discover a host from that form. Pair using the PIN in the host’s Sunshine web UI, then save. Open the host and click an app cover to stream.
 - **共享 Windows 磁盘**　打开 **RDP 设置 → 共享本地磁盘**，填写需要共享的盘符，如 `C,D`。连接后，远端资源管理器的 **此电脑** 会按盘符列出它们，也可以在远端地址栏输入 `\\tsclient\C`。留空即可关闭磁盘共享。
 - **确认 RDP 证书**　首次连接使用自签名证书的主机时，核对弹窗中的 SHA-256 指纹后选择是否信任。
 - **性能监控叠加层**　打开 **设置 → 交互 → 性能监控叠加层**（或命令行传入 `--perf-overlay`），可在远端桌面右上角实时查看帧率、延迟拆解、码率、UDP 丢包率与卡顿时间线。

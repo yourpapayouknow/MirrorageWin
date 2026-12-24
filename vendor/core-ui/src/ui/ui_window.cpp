@@ -2780,8 +2780,11 @@ DisplayList UiWindowImpl::OnPaint(uint64_t frameGeneration) {
             textW = measured;
         }
 
-        float tipW = textW + padH * 2;
-        float tipH = fontSize + padV * 2 + 4.0f;
+        const D2D1_SIZE_F winSize = CachedClientSizeDip();
+        float tipW = std::min(textW + padH * 2, std::max(1.0f, std::min(340.0f, winSize.width - 8.0f)));
+        float innerW = std::max(1.0f, tipW - padH * 2);
+        float tipH = std::min(std::max(1.0f, winSize.height - 8.0f),
+            std::max(fontSize + 4.0f, renderer_.MeasureTextHeight(text, innerW, fontSize)) + padV * 2);
 
         /* 在 widget 下方居中显示 */
         float cx = (tooltipWidget_->rect.left + tooltipWidget_->rect.right) * 0.5f;
@@ -2789,13 +2792,13 @@ DisplayList UiWindowImpl::OnPaint(uint64_t frameGeneration) {
         float tipY = tooltipWidget_->rect.bottom + 4.0f;
 
         /* 确保不超出窗口 */
-        D2D1_SIZE_F winSize = CachedClientSizeDip();
         if (tipX + tipW > winSize.width - 4) tipX = winSize.width - 4 - tipW;
         if (tipX < 4) tipX = 4;
         if (tipY + tipH > winSize.height - 4) {
             tipY = tooltipWidget_->rect.top - tipH - 4.0f;
         }
 
+        tipY = std::clamp(tipY, 4.0f, std::max(4.0f, winSize.height - tipH - 4.0f));
         D2D1_RECT_F bg = {tipX, tipY, tipX + tipW, tipY + tipH};
         /* 跟随主题：深色模式深底，浅色模式浅底 */
         D2D1_COLOR_F bgColor, borderColor;
@@ -2806,12 +2809,12 @@ DisplayList UiWindowImpl::OnPaint(uint64_t frameGeneration) {
             bgColor     = {0.98f, 0.98f, 0.98f, 0.97f};
             borderColor = {0.70f, 0.70f, 0.72f, 0.80f};
         }
-        renderer_.FillRoundedRect(bg, 4.0f, 4.0f, bgColor);
-        renderer_.DrawRoundedRect(bg, 4.0f, 4.0f, borderColor, 0.5f);
-
-        D2D1_RECT_F textRect = {tipX, tipY + padV, tipX + tipW, tipY + tipH - padV};
-        renderer_.DrawText(text, textRect, theme::kBtnText(), fontSize,
-                           DWRITE_TEXT_ALIGNMENT_CENTER);
+        const float radius = hasTooltipPalette_ ? 8.0f : 4.0f;
+        renderer_.FillRoundedRect(bg, radius, radius, hasTooltipPalette_ ? tooltipPalette_.fill : bgColor);
+        renderer_.DrawRoundedRect(bg, radius, radius, hasTooltipPalette_ ? tooltipPalette_.edge : borderColor, 1.0f);
+        D2D1_RECT_F textRect = {tipX + padH, tipY + padV, tipX + tipW - padH, tipY + tipH - padV};
+        renderer_.DrawText(text, textRect, hasTooltipPalette_ ? tooltipPalette_.text : theme::kBtnText(), fontSize,
+                           DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, true);
     }
 
     if (borderless_ && !maximized_ && !layeredCanvas_) {

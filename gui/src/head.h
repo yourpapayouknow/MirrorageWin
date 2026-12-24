@@ -30,6 +30,7 @@
 #include <fstream>
 #include <limits>
 #include <memory>
+#include <map>
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -81,6 +82,20 @@ struct RdpOpts {
     std::wstring pin;
 };
 
+// 单独保存每个 Sunshine 主机的串流参数，不改写 AppleVNC 与 RDP 的偏好。
+struct MoonOpts {
+    std::wstring app = L"Desktop";
+    int appId = 0; // Sunshine application ID; zero for imported name-only profiles.
+    std::wstring mac;
+    int output = 0;  // 0 Follow host, 1 virtual, 2 physical
+    int physicalMode = 0; // 0 Follow host, 1 physical screens off, 2 privacy image
+    std::wstring displayTarget;
+    int width = 1920, height = 1080, fps = 60, bitrate = 20000;
+    int codec = 0, decoder = 0, window = 1, audio = 0;
+    bool hdr = false, yuv444 = false, vsync = true, hostAudio = false, stats = false;
+    std::map<std::wstring, std::wstring> advanced;
+};
+
 // 单个主机的连接档案。
 struct HostPrf {
     std::wstring name = L"我的Mac";
@@ -114,6 +129,8 @@ struct HostPrf {
     std::wstring locdir;
     bool rdp = false;
     RdpOpts rd;
+    bool moon = false;
+    MoonOpts ml;
 };
 
 // 快捷启动场景预设
@@ -182,6 +199,7 @@ struct AsyncMsg {
     int code = 0;
     bool ok = false;
     std::wstring text;
+    std::wstring mac{};
 };
 
 // 运行中后端进程上下文
@@ -195,6 +213,8 @@ struct SessCtx {
     std::atomic<bool> stopping{false};
     std::atomic<bool> connecting{false};
     bool isdnld = false;
+    bool moonSession = false;
+    std::atomic<uint64_t> moonCounters[5]{}; // decoded, presented, audio packets/frames, sent input
 };
 
 // cfg.cpp：字符串编解码、Rust 配置同步、主机档案、指纹与凭据管理
@@ -229,9 +249,10 @@ std::wstring bldoff(const AppCfg& cfg, const std::wstring& file);
 std::wstring bldcurimp(const std::wstring& src, const std::wstring& dst);
 bool prbsync(const std::wstring& exe, const std::wstring& args, std::wstring& out, bool rdp = false);
 void runprb(const std::wstring& exe, const std::wstring& args, HWND hwnd, bool rdp = false);
-bool lchproc(SessCtx& ctx, const std::wstring& exe, const std::wstring& args, HWND hwnd, bool isdnld, bool rdp = false);
+bool lchproc(SessCtx& ctx, const std::wstring& exe, const std::wstring& args, HWND hwnd, bool isdnld, bool rdp = false, bool moon = false);
 bool sndans(SessCtx& ctx, bool accept);
 void stpproc(SessCtx& ctx);
+bool moonRequestDisconnect(SessCtx& ctx);
 bool opnssh(const HostPrf& prf);
 std::wstring brwsdlg(HWND owner, bool folder, const wchar_t* title);
 
@@ -276,7 +297,9 @@ void navsel(UiWidget row, bool sel, int state);
 UiWidget sttspill(const wchar_t* text, int level);
 void pillupd(UiWidget pill, const wchar_t* text, int level);
 UiWidget mkhero(UiWidget& cta);
-void herowall(UiWidget hero, bool windows);
+UiWidget moonPoster(const std::wstring& title,const std::wstring& path,bool running);
+bool moonPosterHasArt(UiWidget poster);
+void herowall(UiWidget hero, int protocol);
 UiWidget mktools();
 UiWidget mktlbtn(const char* svg, const wchar_t* text, const wchar_t* tip);
 UiWidget mkdash(UiWidget& inner, UiWidget& addbtn);

@@ -129,13 +129,16 @@ int D3D11Decoder::nvdinit(NvCodec codec, int gpu, int clockRate, const uint8_t* 
 // 使用调用方设备初始化解码器。
 int D3D11Decoder::nvdinit(NvCodec codec, ID3D11Device* device, ID3D11DeviceContext* context,
                           int clockRate, const uint8_t* config, size_t configSize,
-                          NvSink sink, void* user) noexcept {
+                          NvSink sink, void* user, bool gameStream) noexcept {
     if (device == nullptr || context == nullptr || clockRate <= 0 || sink == nullptr ||
-        config == nullptr || configSize == 0 || configSize > packetLimit) {
+        (!gameStream && configSize == 0) || (configSize != 0 && config == nullptr) || configSize > packetLimit) {
         return AVERROR(EINVAL);
     }
-    const AVCodec* implementation = avcodec_find_decoder(
-        codec == NvCodec::hevc ? AV_CODEC_ID_HEVC : AV_CODEC_ID_H264);
+    // avcodec_find_decoder(AV_CODEC_ID_AV1) prefers libdav1d when the static
+    // software decoder is present; this bridge must select native AV1 D3D11VA.
+    const AVCodec* implementation = codec == NvCodec::av1
+        ? avcodec_find_decoder_by_name("av1")
+        : avcodec_find_decoder(codec == NvCodec::hevc ? AV_CODEC_ID_HEVC : AV_CODEC_ID_H264);
     if (implementation == nullptr) {
         return AVERROR_DECODER_NOT_FOUND;
     }
@@ -151,13 +154,16 @@ int D3D11Decoder::nvdinit(NvCodec codec, ID3D11Device* device, ID3D11DeviceConte
         nvdstop();
         return AVERROR(ENOMEM);
     }
-    decoder_->extradata = static_cast<uint8_t*>(av_mallocz(configSize + AV_INPUT_BUFFER_PADDING_SIZE));
-    if (decoder_->extradata == nullptr) {
-        nvdstop();
-        return AVERROR(ENOMEM);
+    if (configSize) {
+        decoder_->extradata = static_cast<uint8_t*>(av_mallocz(configSize + AV_INPUT_BUFFER_PADDING_SIZE));
+        if (decoder_->extradata == nullptr) {
+            nvdstop();
+            return AVERROR(ENOMEM);
+        }
+        std::memcpy(decoder_->extradata, config, configSize);
+        decoder_->extradata_size = static_cast<int>(configSize);
     }
-    std::memcpy(decoder_->extradata, config, configSize);
-    decoder_->extradata_size = static_cast<int>(configSize);
+    if (gameStream) decoder_->flags |= AV_CODEC_FLAG_LOW_DELAY;
     decoder_->pkt_timebase = {1, clockRate};
     decoder_->thread_count = 1;
     decoder_->get_format = d3d11fmt;
@@ -228,6 +234,18 @@ int D3D11Decoder::nvdpush(const uint8_t* data, size_t size, int64_t pts, bool sy
         std::memcpy(packet_->data + offset, data + offset, length);
         offset += length;
     }
+    packet_->pts = pts;
+    packet_->flags = sync ? AV_PKT_FLAG_KEY : 0;
+    status = nvdsend(packet_);
+    av_packet_unref(packet_);
+    return status;
+}
+
+int D3D11Decoder::nvdrawpush(const uint8_t* data, size_t size, int64_t pts, bool sync) noexcept {
+    if (decoder_ == nullptr || data == nullptr || size == 0 || size > packetLimit) return AVERROR(EINVAL);
+    int status = av_new_packet(packet_, static_cast<int>(size));
+    if (status < 0) return status;
+    std::memcpy(packet_->data, data, size);
     packet_->pts = pts;
     packet_->flags = sync ? AV_PKT_FLAG_KEY : 0;
     status = nvdsend(packet_);

@@ -57,6 +57,11 @@ public:
     void EndCanvasVisualTransaction();
     void SetRoot(WidgetPtr root);
     void SetTitle(const std::wstring& title);
+    void SetTooltipPalette(D2D1_COLOR_F fill, D2D1_COLOR_F edge, D2D1_COLOR_F text) {
+        tooltipPalette_ = {fill, edge, text};
+        hasTooltipPalette_ = true;
+        Invalidate();
+    }
     HWND Handle() const { return hwnd_; }
     Renderer& GetRenderer() { return renderer_; }
 
@@ -324,7 +329,9 @@ private:
      * 拿了没用, 反倒在用户点别处时收到 WM_CAPTURECHANGED 把模拟操作取消。 */
     void CaptureForPress() { if (!pressFromSim_ && hwnd_) SetCapture(hwnd_); }
 
-    // Tooltip
+    // Tooltip. Keep Core UI defaults unless a design system supplies its own palette.
+    struct TooltipPalette { D2D1_COLOR_F fill{}, edge{}, text{}; } tooltipPalette_;
+    bool hasTooltipPalette_ = false;
     Widget*     tooltipWidget_ = nullptr;
     DWORD       hoverStartTick_ = 0;
     float       tooltipX_ = 0, tooltipY_ = 0;

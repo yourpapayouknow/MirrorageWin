@@ -37,8 +37,19 @@ void chstyl(UiWidget handle, UiColor accent) {
 
 }  // namespace
 
+void tooltipTheme(UiWindow window, UiColor fill, UiColor edge, UiColor text) {
+    if (auto* native = ui::GetContext().GetWindow(window)) {
+        native->SetTooltipPalette(d2d(fill), d2d(edge), d2d(text));
+    }
+}
+
+void tooltip(UiWidget target, const wchar_t* hint) {
+    ui_widget_set_tooltip(target, hint ? hint : L"");
+}
+
 // 为宿主窗口设置字体、焦点和系统标题栏配色。
 void wndstyl(UiWindow window) {
+    tooltipTheme(window);
     if (auto* native = ui::GetContext().GetWindow(window)) {
         native->tabNavigationEnabled_ = true;
         ui_window_set_default_font(window, L"Microsoft YaHei UI");

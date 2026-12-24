@@ -7,6 +7,7 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <dxgi1_5.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -26,7 +27,7 @@ public:
     // adapterIndex 为 DXGI 适配器序号，codec 0=HEVC 1=H264。
     // config 为 Annex B 参数集，clockRate 为时间基分母。
     int rndopen(HWND window, int adapterIndex, int codec, int clockRate,
-                const uint8_t* config, size_t configSize, unsigned bands = 1) noexcept;
+                const uint8_t* config, size_t configSize, unsigned bands = 1, bool gameStream = false) noexcept;
 
     // 提交一个条带访问单元。
     int rndbpush(const uint8_t* data, size_t size, int64_t pts, bool sync,
@@ -35,6 +36,10 @@ public:
     // 提交一个四字节大端长度前缀的访问单元并呈现产出的帧。
     // 返回本次产出并呈现的帧数，负值为错误。
     int rndpush(const uint8_t* data, size_t size, int64_t pts, bool sync) noexcept;
+    int rndgspush(const uint8_t* data, size_t size, int64_t pts, bool sync) noexcept;
+    int rndhdr(int mode) noexcept;
+    int rndhdrmeta(const DXGI_HDR_METADATA_HDR10* metadata) noexcept;
+    uint64_t rndgsdecoded() const noexcept;
 
     // 结束输入并呈现剩余帧。
     int rnddrain() noexcept;
@@ -59,6 +64,8 @@ public:
 
     // 是否启用垂直同步等待。
     void rndvsync(bool enabled) noexcept;
+    void rndstretch(bool enabled) noexcept;
+    void rndvsr(bool enabled, unsigned fps) noexcept;
 
 private:
     // 解码回调：在回调内直接呈现该帧。

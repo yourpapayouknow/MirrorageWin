@@ -121,6 +121,30 @@ extern "C" __declspec(dllexport) RenderSession* rndopen(HWND window, int adapter
     return session;
 }
 
+// GameStream access units are already Annex B or complete AV1 OBUs.
+extern "C" __declspec(dllexport) RenderSession* rndgsopen(HWND window, int adapter, int codec,
+                                                        int clock, const uint8_t* config, size_t size) noexcept {
+    auto* session = new (std::nothrow) RenderSession;
+    if (session && session->rndopen(window, adapter, codec, clock, config, size, 1, true) < 0) {
+        delete session;
+        return nullptr;
+    }
+    return session;
+}
+extern "C" __declspec(dllexport) int rndgspush(RenderSession* session, const uint8_t* data,
+                                               size_t size, int64_t pts, int flags) noexcept {
+    return session ? session->rndgspush(data,size,pts,(flags&1)!=0) : AVERROR(EINVAL);
+}
+extern "C" __declspec(dllexport) uint64_t rndgsdecoded(RenderSession* session) noexcept {
+    return session ? session->rndgsdecoded() : 0;
+}
+extern "C" __declspec(dllexport) int rndhdr(RenderSession* session, int mode) noexcept {
+    return session ? session->rndhdr(mode) : AVERROR(EINVAL);
+}
+extern "C" __declspec(dllexport) int rndhdrmeta(RenderSession* session,const DXGI_HDR_METADATA_HDR10* metadata) noexcept {
+    return session ? session->rndhdrmeta(metadata) : AVERROR(EINVAL);
+}
+
 // 提交访问单元并返回呈现帧数。
 extern "C" __declspec(dllexport) int rndpush(RenderSession* session, const uint8_t* data,
                                              size_t size, int64_t pts, int flags) noexcept {
@@ -179,6 +203,14 @@ extern "C" __declspec(dllexport) void rndvsync(RenderSession* session, int enabl
     if (session != nullptr) {
         session->rndvsync(enabled != 0);
     }
+}
+
+extern "C" __declspec(dllexport) void rndvsr(RenderSession* session, int enabled, unsigned fps) noexcept {
+    if (session) session->rndvsr(enabled != 0,fps);
+}
+
+extern "C" __declspec(dllexport) void rndstretch(RenderSession* session, int enabled) noexcept {
+    if (session) session->rndstretch(enabled != 0);
 }
 
 // 返回已呈现帧数。

@@ -1,0 +1,61 @@
+Mirrorage GameStream native runtime (Windows x64)
+No Moonlight executable, Qt runtime, QML plugins, EasyTier runtime, or PyroWave DLL is shipped.
+
+Mirrorage v0.2.0 corresponding source and build scripts:
+https://github.com/yourpapayouknow/MirrorageWin/tree/v0.2.0
+https://github.com/yourpapayouknow/MirrorageWin/releases/tag/v0.2.0
+The project's source at this tag and the following pinned dependency sources
+are the corresponding source for the distributed native client.
+
+GameStream protocol (GPL-3.0; unmodified):
+https://github.com/qiin2333/moonlight-common-c/tree/39e442e1f30c5687bab370f82f9f908063c8113f
+Clone recursively. Its linked submodules are pinned:
+https://github.com/cgutman/enet/tree/dc2b340ad5014bdda041b331a118410569475e04
+https://github.com/sleepybishop/nanors/tree/b1e3c22ca0cdc0bb83e3cd6ed1a2fc77869ed99a
+V+ extension design reference:
+https://github.com/qiin2333/moonlight-qt/tree/4b5efe28aab44ab0755b5b4f9519e4cd4d4112d9
+
+Windows library SDK:
+https://github.com/moonlight-stream/moonlight-qt-deps/releases/download/v19/Windows-x64.zip
+SHA256: 65ff1bd439222e1e2750054f960dcd6fac46190027da16db7403e345c295f10f
+Source and Windows build scripts:
+https://github.com/moonlight-stream/moonlight-qt-deps/tree/79621271459ebb945343f58d7acd6ad24d402c38
+Clone recursively. This release ships only the following SDK DLLs:
+libcrypto-3-x64.dll SHA256 9b2341894692e51c1d029dff0b58a28992ccc5c1950c40119d5de470ccd81809
+libssl-3-x64.dll    SHA256 1229e9b198ff4a6bbe1d4e8fb54fff9131a5f0ea42cca01c7145334bf310b7e3
+opus.dll            SHA256 64d7bacab9a026ee4879ec9bfc8fae2b2a52802aa96ed34d4a240541ec74ad32
+OpenSSL source:
+https://github.com/openssl/openssl/tree/c8bd5a57108599ac650bbae77fcabe3109dab2e8
+Opus source:
+https://github.com/xiph/opus/tree/22244de5a79bd1d6d623c32e72bf1954b56235be
+
+FFmpeg 9.1 and dav1d:
+https://github.com/FFmpeg/FFmpeg/tree/74e4393595cf2b5857f0da925c4e0dd74ea306e5
+The release's FFmpegSource.tar.gz asset contains the corresponding FFmpeg
+source including the three HEVC RExt replacement files.
+SHA256: b00416cc99f775f834752cf7afb5af51adc3f8c64f883486a13314cfd4dd7561
+https://download.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz
+SHA256: ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e
+The repository's windows/ffmpeg/build-moon-runtime.sh builds the linked
+LGPL FFmpeg DLLs and their headers/MSVC import libraries from these inputs.
+dav1d is linked statically into the avcodec DLL. The Mirrorage executables
+instead use FFmpeg as separately replaceable shared DLLs.
+avcodec-63.dll SHA256 4671ca658a1ae364797f7162427931cc2b470b0c96d4e2ac3cf838d905f75515
+avutil-61.dll SHA256 e53845e74261e95096cf73272b64a753619fe0239b47e90b471789a08ad8364c
+
+HTTP response parser, bundled MIT source:
+https://github.com/h2o/picohttpparser/tree/dd573d8fa9264c646a400e96ce9f07dea6f156e4
+PyroWave API declarations only, bundled in vendor/pyrowave/pyrowave.h:
+https://github.com/AlkaidLab/pyrowave/tree/cc91cbf6363721d19d135d05ca8e3d8665ea6afd
+Header SHA256: 95eb4cb18e93850cf08d5384239eff5e83810ec7351fbab6b113c6a05d59a8c5
+MIT and GPL-3.0-only (see THIRD-PARTY.txt); its compatible Vulkan headers
+come from https://github.com/KhronosGroup/Vulkan-Headers/tree/6802bb4733b63ed5efd3adb308a6c885ef180ea1 via the pinned SDK above.
+No PyroWave binary
+or Vulkan runtime is bundled; using that experimental decoder requires
+a separately obtained matching PyroWave runtime and working Vulkan driver.
+
+The three Microsoft Visual C++ runtime DLLs are the x64 redistributable
+Microsoft Visual C++ 14.44.35211.0. They are provided by the Microsoft
+Visual Studio C++ Redistributable under its own redistribution terms.
+For rebuilding Mirrorage, see README.md, windows/nvdec/BUILD.md,
+windows/moonlight/native.cmake and Cargo.lock at the indicated source tag.

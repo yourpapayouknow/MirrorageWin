@@ -30,6 +30,10 @@ inline constexpr auto line = rgb(0xD8CDC4);
 // 在 UI 线程调用。控件返回 Core UI 句柄，可直接传给 ui_widget_* 接口。
 // wndstyl 启用窗口字体和键盘导航，并设置进程内的 Core UI 焦点色。
 void wndstyl(UiWindow window);
+// 窗口级气泡样式；绑定的提示在鼠标停留时出现，移开或按下时消失，不拦截点击。
+void tooltipTheme(UiWindow window, UiColor fill = palette::ink, UiColor edge = palette::muted,
+                  UiColor text = palette::paper);
+void tooltip(UiWidget target, const wchar_t* hint);
 void enbl(UiWidget widget, bool enabled);
 UiWidget crd();
 UiWidget bttn(const wchar_t* text, bool primary = false);

@@ -1,4 +1,5 @@
 #include "head.h"
+#include "moon_backend.h"
 
 namespace mrg {
 namespace {
@@ -10,7 +11,22 @@ void prtuse() {
                  L"  --list-adapters       列出DXGI显卡序号\n"
                  L"  --list-hosts          列出已保存主机档案与指纹\n"
                  L"  --show-config         打印当前后端可执行文件与配置摘要\n"
-                 L"  --probe <host> [port] 执行一次同步能力探测\n");
+                 L"  --probe <host> [port] 执行一次同步能力探测\n"
+                 L"  --moon-probe <host[:port]>  读取 Sunshine 在线状态\n"
+                 L"  --moon-list <host[:port]>   列出已配对主机的应用\n");
+}
+
+// 真实控制台用 Unicode 输出；重定向到文件/管道时保留 UTF-8。
+void printMoonLine(const std::wstring& text, bool error = false) {
+    const auto handle = GetStdHandle(error ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
+    DWORD mode = 0, written = 0;
+    const std::wstring line = text + L"\n";
+    if (handle != INVALID_HANDLE_VALUE && GetConsoleMode(handle, &mode) &&
+        WriteConsoleW(handle, line.data(), static_cast<DWORD>(line.size()), &written, nullptr)) {
+        return;
+    }
+    const auto utf8 = wtoutf(line);
+    std::fwrite(utf8.data(), 1, utf8.size(), error ? stderr : stdout);
 }
 
 // 运行 CLI 业务自检。
@@ -122,6 +138,21 @@ int runcli(int argc, wchar_t** argv) {
         return 2;
     }
     const std::wstring cmd = argv[1];
+    if (cmd == L"--moon-probe" || cmd == L"--moon-list") {
+        if (argc != 3 || trmstr(argv[2]).empty()) {
+            printMoonLine(L"需要一个主机地址，可带端口，例如 127.0.0.1:47989。", true);
+            return 2;
+        }
+        const bool probe = cmd == L"--moon-probe";
+        const auto reply = probe ? moonProbe(argv[2]) : moonApps(argv[2]);
+        if (!reply.ok) {
+            printMoonLine(reply.message, true);
+            return 1;
+        }
+        if (probe || reply.apps.empty()) printMoonLine(reply.message);
+        else for (const auto& app : reply.apps) printMoonLine(app);
+        return 0;
+    }
     if (cmd == L"--self-test") return cliself();
     if (cmd == L"--list-adapters") {
         for (const auto& a : enumadp()) {

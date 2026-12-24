@@ -156,6 +156,9 @@ impl RenderScale {
 #[derive(Debug, Parser)]
 #[command(name = "mirrorage", version, about = "Mirrorage Rust 后端命令行客户端")]
 pub struct Options {
+    /// Read an interactive Sunshine session from the GUI pipe.
+    #[arg(long, conflicts_with_all = ["rdp", "probe", "input", "download"])]
+    pub moon_session: bool,
     /// 服务器地址。
     #[arg(long)]
     pub host: Option<String>,

@@ -233,8 +233,9 @@ public:
         focusable = true;
     }
 
-    // 更新选中态与在线状态（0 未知不显示圆点，1 在线实心，2 离线空心）。
+    // 0 待探测、1 在线、2 离线；初次建档也保留状态指示。
     void UpdateState(bool sel, int state) {
+        if (sel_ == sel && state_ == state) return;
         sel_ = sel;
         state_ = state;
         ui::GetContext().InvalidateAllWindows();
@@ -254,11 +255,13 @@ public:
         const float cy = (rect.top + rect.bottom) * 0.5f;
         float x = rect.left + 14.0f;
         if (hasdot_) {
-            // 在线实心绿点，离线仅描边灰点，未知留空对齐。
+            // 中性小点表示探测中，不把未知标作离线。
             if (state_ == 1) {
                 r.FillEllipse({x, cy - 3.0f, x + 6.0f, cy + 3.0f}, d2d(pal::success));
             } else if (state_ == 2) {
                 r.DrawEllipse({x, cy - 3.0f, x + 6.0f, cy + 3.0f}, d2d(pal::txtSec, 0.75f), 1.2f);
+            } else {
+                r.FillEllipse({x+1.0f,cy-2.0f,x+5.0f,cy+2.0f},d2d(pal::txtSec,0.55f));
             }
             x += 12.0f;
         }
@@ -313,21 +316,38 @@ public:
     }
 
     // 按主机协议选择系统壁纸。
-    void SetWindows(bool windows) {
-        wallpaper_.SetSrc(windows ? "wallpaper-windows.jpg" : "wallpaper-macos.jpg");
+    void SetProtocol(int protocol) {
+        moon_ = protocol == 2;
+        if (moon_) return;
+        wallpaper_.SetSrc(protocol == 1 ? "wallpaper-windows.jpg" : "wallpaper-macos.jpg");
     }
 
     void OnDraw(ui::Renderer& r) override {
         constexpr float rad = 12.0f;
         r.PushRoundedClip({rect.left, rect.top, rect.right, rect.bottom + rad}, rad, rad);
-        wallpaper_.rect = rect;
-        wallpaper_.OnDraw(r);
-        r.FillRect(rect, {0.0f, 0.0f, 0.0f, 0.24f});
+        if (moon_) {
+            const D2D1_COLOR_F night{0.067f,0.086f,0.125f,1.0f};
+            r.FillRect(rect, night);
+            const float cx = (rect.left+rect.right)*0.5f, cy=rect.top+91.0f;
+            for (float orbit : {80.0f,116.0f,152.0f}) {
+                r.DrawEllipse({cx-orbit,cy-orbit,cx+orbit,cy+orbit}, {0.32f,0.47f,0.64f,0.18f},1.0f);
+            }
+            r.FillEllipse({cx-33,cy-33,cx+33,cy+33},{0.98f,0.75f,0.48f,1.0f});
+            r.FillEllipse({cx-19,cy-44,cx+46,cy+21},night);
+            r.DrawText(L"MOONLIGHT", {cx-92,cy+43,cx+92,cy+69},
+                        {0.73f,0.79f,0.88f,1.0f},12.0f,DWRITE_TEXT_ALIGNMENT_CENTER,
+                        DWRITE_FONT_WEIGHT_SEMI_BOLD,DWRITE_PARAGRAPH_ALIGNMENT_CENTER,false,L"Segoe UI");
+        } else {
+            wallpaper_.rect = rect;
+            wallpaper_.OnDraw(r);
+            r.FillRect(rect, {0.0f, 0.0f, 0.0f, 0.24f});
+        }
         r.PopRoundedClip();
         ui::Widget::OnDraw(r);
     }
 
 private:
+    bool moon_ = false;
     ui::ImageWidget wallpaper_{"wallpaper-macos.jpg"};
 };
 
@@ -438,7 +458,7 @@ public:
     SubTab(const wchar_t* text, bool active)
         : text_(text ? text : L""), active_(active) {
         fixedH = 34.0f;
-        fixedW = 56.0f;
+        fixedW = std::max(56.0f, static_cast<float>(text_.size()) * 14.0f + 12.0f);
         cursor = ui::CursorKind::Pointer;
         focusable = true;
     }
@@ -483,7 +503,7 @@ public:
         return false;
     }
 
-    D2D1_SIZE_F SizeHint() const override { return {56.0f, 34.0f}; }
+    D2D1_SIZE_F SizeHint() const override { return {fixedW, 34.0f}; }
 
 private:
     std::wstring text_;
@@ -666,6 +686,7 @@ void aplacr(HWND hwnd, bool enabled) {
 
 // 将宿主窗口渲染目标切换为 DirectComposition 预乘透明交换链，并关闭四角直角描边。
 void setcomp(UiWindow win) {
+    iwmeiui::tooltipTheme(win, pal::elev, pal::rim, pal::txtPri);
     ::theme::Current().windowBorder = {0.0f, 0.0f, 0.0f, 0.0f};
     ::theme::Current().titleBarBg = {0.0f, 0.0f, 0.0f, 0.0f};
     auto* native = ui::GetContext().GetWindow(win);
@@ -785,7 +806,7 @@ UiWidget setrow(const char* svg, const wchar_t* title, UiWidget ctrl, const wcha
     ui_widget_set_expand(ttl, 1);
     if (ctrl) ui_widget_add_child(row, ctrl);
     // 说明放行级 tooltip，避免覆盖控件自身的操作提示。
-    if (tip && *tip) ui_widget_set_tooltip(row, tip);
+    if (tip && *tip) iwmeiui::tooltip(row, tip);
     return row;
 }
 
@@ -848,6 +869,66 @@ void pillupd(UiWidget pill, const wchar_t* text, int level) {
     ui::GetContext().InvalidateAllWindows();
 }
 
+// The picture and its caption are one focusable button, including the fallback.
+class MoonPoster final : public ui::ButtonWidget {
+public:
+    MoonPoster(const std::wstring& title,const std::wstring& path,bool running):
+        ui::ButtonWidget(title), path_(path),running_(running) { fixedW=132; fixedH=204; }
+    ~MoonPoster() override { if(resource_.IsValid()) ui::GlobalResourceStore().Remove(resource_); }
+    D2D1_SIZE_F SizeHint() const override { return {132,204}; }
+    bool HasArt() const {return resource_.IsValid();}
+    bool OnKeyDown(int key) override {
+        if ((key==VK_RETURN || key==VK_SPACE) && onClick) {onClick();return true;}
+        return ui::ButtonWidget::OnKeyDown(key);
+    }
+    void OnDraw(ui::Renderer& r) override {
+        const D2D1_RECT_F art{rect.left+2,rect.top+2,rect.right-2,rect.bottom-31};
+        if (!attempted_ && !path_.empty()) {
+            attempted_=true;
+            std::vector<uint8_t> pixels;int w=0,h=0,stride=0;
+            if (r.DecodeImageFileToBgraPremul(path_,pixels,w,h,stride) && w>0 && h>0) {
+                resource_=ui::GlobalResourceStore().AddImage(ui::ResourceKind::Bitmap,1,w,h,stride,
+                              ui::PixelFormat::BgraPremul,pixels.data(),true);
+                bitmap_=r.CreateBitmapFromPixels(pixels.data(),w,h,stride);
+                ratio_=static_cast<float>(w)/h;
+            }
+        }
+        constexpr float radius=10.0f;
+        r.FillRoundedRect(art,radius,radius,d2d(pal::well));
+        r.PushRoundedClip(art,radius,radius);
+        if (HasArt()) {
+            const float h=std::min(art.bottom-art.top,(art.right-art.left)/ratio_);
+            const float w=h*ratio_, x=(art.right+art.left-w)*.5f,y=(art.bottom+art.top-h)*.5f;
+            const D2D1_RECT_F dest{x,y,x+w,y+h};
+            r.RecordImage(resource_,dest,ui::ImageSampling::HighQualityCubic);
+            if(bitmap_)r.DrawBitmapHQ(bitmap_.Get(),dest);
+        } else {
+            r.DrawText(Text(),{art.left+7,art.top,art.right-7,art.bottom},d2d(pal::txtSec),
+                       16,DWRITE_TEXT_ALIGNMENT_CENTER,DWRITE_FONT_WEIGHT_SEMI_BOLD,DWRITE_PARAGRAPH_ALIGNMENT_CENTER,true,L"Microsoft YaHei UI");
+        }
+        if(running_) {
+            const D2D1_RECT_F tag{art.left+6,art.top+6,art.left+58,art.top+27};
+            r.FillRoundedRect(tag,5,5,{0.06f,0.18f,0.20f,0.92f});
+            r.DrawText(L"继续",{tag.left,tag.top,tag.right,tag.bottom},d2d(pal::txtPri),12,
+                  DWRITE_TEXT_ALIGNMENT_CENTER,DWRITE_FONT_WEIGHT_SEMI_BOLD,DWRITE_PARAGRAPH_ALIGNMENT_CENTER,false,L"Microsoft YaHei UI");
+        }
+        r.PopRoundedClip();
+        r.DrawRoundedRect(art,radius,radius,d2d(hovered||focused_?pal::orangeHi:pal::line),hovered||focused_?2.0f:1.0f);
+        r.DrawText(Text(),{rect.left+2,art.bottom+2,rect.right-2,rect.bottom},d2d(pal::txtPri),13,
+                   DWRITE_TEXT_ALIGNMENT_CENTER,DWRITE_FONT_WEIGHT_SEMI_BOLD,DWRITE_PARAGRAPH_ALIGNMENT_CENTER,false,L"Microsoft YaHei UI");
+    }
+private:
+    std::wstring path_; bool running_=false,attempted_=false;float ratio_=1;
+    ui::ResourceKey resource_{};Microsoft::WRL::ComPtr<ID2D1Bitmap> bitmap_;
+};
+UiWidget moonPoster(const std::wstring& title,const std::wstring& path,bool running) {
+    return regw(std::make_shared<MoonPoster>(title,path,running));
+}
+bool moonPosterHasArt(UiWidget card) {
+    auto* poster=dynamic_cast<MoonPoster*>(ui::GetContext().handles.LookupRaw(card));
+    return poster && poster->HasArt();
+}
+
 // 构建单层 Hero 预览卡及其上舞台、主进入桌面按钮。
 UiWidget mkhero(UiWidget& cta) {
     const UiWidget card = ui_vbox();
@@ -882,10 +963,10 @@ UiWidget mkhero(UiWidget& cta) {
 }
 
 // 更新主机预览的系统壁纸。
-void herowall(UiWidget hero, bool windows) {
+void herowall(UiWidget hero, int protocol) {
     auto* card = ui::GetContext().handles.LookupRaw(hero);
     if (card && !card->Children().empty()) {
-        static_cast<HeroStg*>(card->Children().front().get())->SetWindows(windows);
+        static_cast<HeroStg*>(card->Children().front().get())->SetProtocol(protocol);
     }
 }
 
