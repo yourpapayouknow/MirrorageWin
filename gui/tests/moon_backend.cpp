@@ -114,6 +114,12 @@ int main() {
     REQUIRE(moonPeer(L"https://bad.invalid", 47989).empty());
     REQUIRE(moonPeer(L"-quit", 47989).empty());
     REQUIRE(!moonProbe(L"127.0.0.1:65536").ok);
+    for(int language:{1,2}){
+        setLocale(language);
+        HostPrf invalid;invalid.host.clear();
+        REQUIRE(moonValidate(invalid)==tr(L"请输入有效 Sunshine 主机地址和端口",L"Enter a valid Sunshine host address and port"));
+        REQUIRE(moonProbe(L"127.0.0.1:65536").message==tr(L"无效的主机地址或端口",L"Invalid host address or port"));
+    }
     REQUIRE(!moonPair(L"127.0.0.1:65536", L"123X").ok);
 
     HostPrf a;

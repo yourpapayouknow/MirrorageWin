@@ -22,28 +22,28 @@ const APPLE_EXTENSION: u8 = 0xc0;
 #[derive(Debug, thiserror::Error)]
 pub enum HandshakeError {
     /// 底层 I/O 失败。
-    #[error("I/O 错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("I/O 错误: ", "I/O error: "))]
     Io(#[from] std::io::Error),
     /// 协议字段非法。
-    #[error("协议错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("协议错误: ", "Protocol error: "))]
     Protocol(String),
     /// 安全类型尚未实现。
-    #[error("不支持: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("不支持: ", "Unsupported: "))]
     Unsupported(String),
     /// 服务器未提供可用安全类型。
-    #[error("服务器未提供可用安全类型；服务器提供 {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("服务器未提供可用安全类型；服务器提供 ", "Server offered no usable security type; offered "))]
     NoSupportedSecurity(String),
     /// 认证失败。
-    #[error("认证失败: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("认证失败: ", "Authentication failed: "))]
     Authentication(#[from] AuthError),
     /// 服务器指纹未知。
-    #[error("服务器身份未验证：指纹 {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("服务器身份未验证：指纹 ", "Server identity unverified: fingerprint "))]
     FingerprintUnknown(String),
     /// 服务器指纹与信任值不匹配。
-    #[error("服务器指纹与信任值不匹配")]
+    #[error("{_mrg_l0}", _mrg_l0 = mirrorage_core::locale::tr("服务器指纹与信任值不匹配", "Server fingerprint does not match trusted value"))]
     FingerprintMismatch,
     /// 安全类型无法验证服务器身份。
-    #[error("安全类型 {0} 不能验证服务器身份；需要显式允许")]
+    #[error("{_mrg_l0}{0}{_mrg_l1}", _mrg_l0 = mirrorage_core::locale::tr("安全类型 ", "Security type "), _mrg_l1 = mirrorage_core::locale::tr(" 不能验证服务器身份；需要显式允许", " cannot authenticate the server; explicit permission required"))]
     Unverified(SecurityType),
 }
 
@@ -239,8 +239,10 @@ pub fn probe_security_types<S: Read + Write>(stream: &mut S) -> HandshakeResult<
 /// 解析 12 字节服务器横幅。
 fn parse_banner(banner: &[u8]) -> HandshakeResult<ProtocolVersion> {
     if banner.len() != 12 || &banner[..4] != b"RFB " || banner[7] != b'.' || banner[11] != b'\n' {
-        return Err(HandshakeError::Protocol(format!(
+        return Err(HandshakeError::Protocol(mirrorage_core::loc!(
+            format,
             "服务器横幅不是 RFB: {:?}",
+            "Server banner is not RFB: {:?}",
             String::from_utf8_lossy(banner)
         )));
     }
@@ -252,7 +254,10 @@ fn parse_banner(banner: &[u8]) -> HandshakeResult<ProtocolVersion> {
 /// 解析三位十进制版本号。
 fn parse_digits(bytes: &[u8]) -> HandshakeResult<u16> {
     if bytes.len() != 3 || !bytes.iter().all(u8::is_ascii_digit) {
-        return Err(HandshakeError::Protocol("RFB 版本号不是三位数字".into()));
+        return Err(HandshakeError::Protocol(
+            mirrorage_core::locale::tr("RFB 版本号不是三位数字", "RFB version is not three digits")
+                .into(),
+        ));
     }
     Ok(u16::from(bytes[0] - b'0') * 100
         + u16::from(bytes[1] - b'0') * 10
@@ -280,8 +285,10 @@ fn read_security_types<S: Read>(
     if version.minor == 3 {
         let code = read_u32_be(stream)?;
         if code == 0 {
-            return Err(HandshakeError::Protocol(format!(
+            return Err(HandshakeError::Protocol(mirrorage_core::loc!(
+                format,
                 "服务器拒绝连接: {}",
+                "Server rejected connection: {}",
                 read_reason(stream)?
             )));
         }
@@ -290,8 +297,10 @@ fn read_security_types<S: Read>(
 
     let count = usize::from(read_u8(stream)?);
     if count == 0 {
-        return Err(HandshakeError::Protocol(format!(
+        return Err(HandshakeError::Protocol(mirrorage_core::loc!(
+            format,
             "服务器拒绝连接: {}",
+            "Server rejected connection: {}",
             read_reason(stream)?
         )));
     }
@@ -428,13 +437,17 @@ fn read_security_result<S: Read>(
         return Ok(());
     }
     if version.minor == 8 {
-        return Err(HandshakeError::Protocol(format!(
+        return Err(HandshakeError::Protocol(mirrorage_core::loc!(
+            format,
             "认证被拒绝（结果 {result}）: {}",
+            "Authentication rejected (result {result}): {}",
             read_reason(stream)?
         )));
     }
-    Err(HandshakeError::Protocol(format!(
-        "认证被拒绝（结果 {result}）"
+    Err(HandshakeError::Protocol(mirrorage_core::loc!(
+        format,
+        "认证被拒绝（结果 {result}）",
+        "Authentication rejected (result {result})"
     )))
 }
 
@@ -442,8 +455,10 @@ fn read_security_result<S: Read>(
 fn read_reason<S: Read>(stream: &mut S) -> HandshakeResult<String> {
     let length = read_u32_be(stream)? as usize;
     if length > MAX_REASON_LENGTH {
-        return Err(HandshakeError::Protocol(format!(
-            "服务器原因 {length} 字节超过 {MAX_REASON_LENGTH} 字节上限"
+        return Err(HandshakeError::Protocol(mirrorage_core::loc!(
+            format,
+            "服务器原因 {length} 字节超过 {MAX_REASON_LENGTH} 字节上限",
+            "Server reason {length} bytes exceeds the {MAX_REASON_LENGTH}-byte limit"
         )));
     }
     Ok(String::from_utf8_lossy(&read_exact_vec(stream, length)?).into_owned())
@@ -462,8 +477,10 @@ pub(crate) fn read_server_init<S: Read>(
     let pixel_format = PixelFormat::parse(reader.take(16)?)?;
     let name_length = reader.u32_be()? as usize;
     if name_length > MAX_NAME_LENGTH {
-        return Err(HandshakeError::Protocol(format!(
-            "桌面名称 {name_length} 字节超过 {MAX_NAME_LENGTH} 字节上限"
+        return Err(HandshakeError::Protocol(mirrorage_core::loc!(
+            format,
+            "桌面名称 {name_length} 字节超过 {MAX_NAME_LENGTH} 字节上限",
+            "Desktop name {name_length} bytes exceeds the {MAX_NAME_LENGTH}-byte limit"
         )));
     }
     let mut name_bytes = read_exact_vec(stream, name_length)?;

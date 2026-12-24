@@ -13,16 +13,16 @@ pub const MAXIMUM_LAYOUT_DISPLAYS: usize = 25;
 #[derive(Debug, thiserror::Error)]
 pub enum DisplayError {
     /// 尺寸无效。
-    #[error("虚拟显示器尺寸无效")]
+    #[error("{_mrg_l0}", _mrg_l0 = mirrorage_core::locale::tr("虚拟显示器尺寸无效", "Invalid virtual display dimensions"))]
     InvalidSize,
     /// 密度无效。
-    #[error("虚拟显示器密度必须为 1 或 2")]
+    #[error("{_mrg_l0}", _mrg_l0 = mirrorage_core::locale::tr("虚拟显示器密度必须为 1 或 2", "Virtual display density must be 1 or 2"))]
     InvalidDensity,
     /// 布局数据不足。
-    #[error("显示器布局截断")]
+    #[error("{_mrg_l0}", _mrg_l0 = mirrorage_core::locale::tr("显示器布局截断", "Display layout truncated"))]
     Truncated,
     /// 显示器数量超限。
-    #[error("显示器布局包含 {count} 个显示器，超过上限 {limit}")]
+    #[error("{_mrg_l0}{count}{_mrg_l1}{limit}", _mrg_l0 = mirrorage_core::locale::tr("显示器布局包含 ", "Display layout contains "), _mrg_l1 = mirrorage_core::locale::tr(" 个显示器，超过上限 ", " displays, exceeding limit "))]
     TooManyDisplays {
         /// 实际数量。
         count: usize,
@@ -30,7 +30,7 @@ pub enum DisplayError {
         limit: usize,
     },
     /// 布局长度不足。
-    #[error("显示器布局长度 {length} 不足以容纳 {count} 个显示器")]
+    #[error("{_mrg_l0}{length}{_mrg_l1}{count}{_mrg_l2}", _mrg_l0 = mirrorage_core::locale::tr("显示器布局长度 ", "Display layout length "), _mrg_l1 = mirrorage_core::locale::tr(" 不足以容纳 ", " cannot contain "), _mrg_l2 = mirrorage_core::locale::tr(" 个显示器", " displays"))]
     ShortLayout {
         /// 实际长度。
         length: usize,

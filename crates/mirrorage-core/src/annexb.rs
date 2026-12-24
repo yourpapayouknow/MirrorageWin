@@ -121,8 +121,9 @@ pub fn length_prefix_nals<'a>(nals: impl IntoIterator<Item = &'a [u8]>) -> Resul
 
 /// 追加一个长度前缀 NAL。
 fn push_length_prefixed(writer: &mut Writer, nal: &[u8]) -> Result<()> {
-    let length =
-        u32::try_from(nal.len()).map_err(|_| Error::InvalidData("NAL 长度超过 u32".into()))?;
+    let length = u32::try_from(nal.len()).map_err(|_| {
+        Error::InvalidData(crate::locale::tr("NAL 长度超过 u32", "NAL length exceeds u32").into())
+    })?;
     writer.push_u32_be(length);
     writer.push_bytes(nal);
     Ok(())

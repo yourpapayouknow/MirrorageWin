@@ -9,7 +9,7 @@ const MAX_BYTES: usize = 512 << 20;
 #[derive(Debug, thiserror::Error)]
 pub enum FramebufferError {
     /// 尺寸为零或超过上限。
-    #[error("帧缓冲尺寸非法: {width}x{height}")]
+    #[error("{_mrg_l0}{width}x{height}", _mrg_l0 = mirrorage_core::locale::tr("帧缓冲尺寸非法: ", "Invalid framebuffer dimensions: "))]
     InvalidSize {
         /// 宽度。
         width: u32,
@@ -17,13 +17,13 @@ pub enum FramebufferError {
         height: u32,
     },
     /// 分配超过上限。
-    #[error("帧缓冲超过 {limit} 字节上限")]
+    #[error("{_mrg_l0}{limit}{_mrg_l1}", _mrg_l0 = mirrorage_core::locale::tr("帧缓冲超过 ", "Framebuffer exceeds the "), _mrg_l1 = mirrorage_core::locale::tr(" 字节上限", "-byte limit"))]
     TooLarge {
         /// 字节上限。
         limit: usize,
     },
     /// 输入数据长度与矩形不匹配。
-    #[error("矩形数据长度 {actual}，期望 {expected}")]
+    #[error("{_mrg_l0}{actual}{_mrg_l1}{expected}", _mrg_l0 = mirrorage_core::locale::tr("矩形数据长度 ", "Rectangle data length "), _mrg_l1 = mirrorage_core::locale::tr("，期望 ", ", expected "))]
     DataLength {
         /// 实际长度。
         actual: usize,

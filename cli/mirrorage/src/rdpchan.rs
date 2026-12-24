@@ -50,7 +50,11 @@ pub(crate) fn clip_frame(stage: &mut ActiveStage, event: ClipboardMessage) -> Re
             client.submit_file_contents(response)
         }
         ClipboardMessage::Error(error) => {
-            eprintln!("RDP 剪贴板错误: {error}");
+            mirrorage_core::loc!(
+                eprintln,
+                "RDP 剪贴板错误: {error}",
+                "RDP clipboard error: {error}"
+            );
             return Ok(Vec::new());
         }
         _ => return Ok(Vec::new()),
@@ -58,7 +62,11 @@ pub(crate) fn clip_frame(stage: &mut ActiveStage, event: ClipboardMessage) -> Re
     match messages {
         Ok(messages) => Ok(stage.process_svc_processor_messages(messages)?),
         Err(error) => {
-            eprintln!("RDP 剪贴板请求失败: {error}");
+            mirrorage_core::loc!(
+                eprintln,
+                "RDP 剪贴板请求失败: {error}",
+                "RDP clipboard request failed: {error}"
+            );
             Ok(Vec::new())
         }
     }

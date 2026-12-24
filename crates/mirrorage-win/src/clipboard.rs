@@ -58,7 +58,9 @@ pub fn write_formats(formats: &[(u32, &[u8])]) -> Result<()> {
             for (_, handle) in handles {
                 let _ = unsafe { GlobalFree(Some(handle)) };
             }
-            return Err(WinError::Renderer("GlobalLock 失败".into()));
+            return Err(WinError::Renderer(
+                mirrorage_core::locale::tr("GlobalLock 失败", "GlobalLock failed").into(),
+            ));
         };
         handles.push((format, handle));
     }
@@ -139,7 +141,10 @@ fn opn_clp(owner: Option<HWND>) -> Result<()> {
             }
         }
     }
-    Err(WinError::Windows(last.expect("重试错误")))
+    Err(WinError::Windows(last.expect(mirrorage_core::locale::tr(
+        "重试错误",
+        "Retry error",
+    ))))
 }
 
 /// 读取剪贴板文本；无文本时返回 `None`。
@@ -156,7 +161,9 @@ fn read_locked() -> Result<Option<String>> {
     let handle = HGLOBAL(data.0);
     let pointer = unsafe { GlobalLock(handle) };
     if pointer.is_null() {
-        return Err(WinError::Renderer("GlobalLock 失败".into()));
+        return Err(WinError::Renderer(
+            mirrorage_core::locale::tr("GlobalLock 失败", "GlobalLock failed").into(),
+        ));
     }
     let units = unsafe { copy_utf16(pointer.cast::<u16>()) };
     let _ = unsafe { GlobalUnlock(handle) };
@@ -204,10 +211,21 @@ pub fn write_image(owner: HWND, uti: &str, data: &[u8]) -> Result<()> {
         PUBLIC_PNG => registered_format(PNG_FORMAT),
         PUBLIC_JPEG => registered_format(JFIF_FORMAT),
         PUBLIC_TIFF => u32::from(CF_TIFF.0),
-        _ => return Err(WinError::InvalidArgument("不支持的图像类型")),
+        _ => {
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "不支持的图像类型",
+                "Unsupported image type",
+            )));
+        }
     };
     if format == 0 {
-        return Err(WinError::Renderer("注册图像剪贴板格式失败".into()));
+        return Err(WinError::Renderer(
+            mirrorage_core::locale::tr(
+                "注册图像剪贴板格式失败",
+                "Failed to register image clipboard format",
+            )
+            .into(),
+        ));
     }
     opn_clp(Some(owner))?;
     let result = write_bytes(format, data);
@@ -220,14 +238,34 @@ fn dib_to_png(dib: &[u8]) -> Result<Option<Vec<u8>>> {
     if dib.len() < 40 {
         return Ok(None);
     }
-    let header_size = u32::from_le_bytes(dib[0..4].try_into().expect("DIB 头")) as usize;
+    let header_size = u32::from_le_bytes(
+        dib[0..4]
+            .try_into()
+            .expect(mirrorage_core::locale::tr("DIB 头", "DIB header")),
+    ) as usize;
     if header_size < 40 || dib.len() < header_size {
         return Ok(None);
     }
-    let width = i32::from_le_bytes(dib[4..8].try_into().expect("宽度"));
-    let signed_height = i32::from_le_bytes(dib[8..12].try_into().expect("高度"));
-    let bit_count = u16::from_le_bytes(dib[14..16].try_into().expect("位数"));
-    let compression = u32::from_le_bytes(dib[16..20].try_into().expect("压缩"));
+    let width = i32::from_le_bytes(
+        dib[4..8]
+            .try_into()
+            .expect(mirrorage_core::locale::tr("宽度", "Width")),
+    );
+    let signed_height = i32::from_le_bytes(
+        dib[8..12]
+            .try_into()
+            .expect(mirrorage_core::locale::tr("高度", "Height")),
+    );
+    let bit_count = u16::from_le_bytes(
+        dib[14..16]
+            .try_into()
+            .expect(mirrorage_core::locale::tr("位数", "Bit depth")),
+    );
+    let compression = u32::from_le_bytes(
+        dib[16..20]
+            .try_into()
+            .expect(mirrorage_core::locale::tr("压缩", "Compression")),
+    );
     let rle = matches!(compression, 1 | 2);
     if (compression != 0 && !rle)
         || !matches!(bit_count, 1 | 4 | 8 | 24 | 32)
@@ -262,7 +300,7 @@ fn dib_to_png(dib: &[u8]) -> Result<Option<Vec<u8>>> {
     };
     let offset_base = header_size + palette_count * 4;
     if rle {
-        let palette = palette.expect("RLE 调色板");
+        let palette = palette.expect(mirrorage_core::locale::tr("RLE 调色板", "RLE palette"));
         let Some(indices) = decode_rle(&dib[offset_base..], width, height, compression == 2)?
         else {
             return Ok(None);
@@ -350,7 +388,13 @@ pub fn write_rtf(data: &[u8]) -> Result<()> {
     open()?;
     let format = registered_format(RTF_FORMAT);
     let result = if format == 0 {
-        Err(WinError::Renderer("注册 RTF 剪贴板格式失败".into()))
+        Err(WinError::Renderer(
+            mirrorage_core::locale::tr(
+                "注册 RTF 剪贴板格式失败",
+                "Failed to register RTF clipboard format",
+            )
+            .into(),
+        ))
     } else {
         write_bytes(format, data)
     };
@@ -442,12 +486,20 @@ fn encode_png(rgba: &[u8], width: usize, height: usize) -> Result<Option<Vec<u8>
             png::Encoder::new(std::io::Cursor::new(&mut png), width as u32, height as u32);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder
-            .write_header()
-            .map_err(|error| WinError::Renderer(format!("PNG 编码: {error}")))?;
-        writer
-            .write_image_data(rgba)
-            .map_err(|error| WinError::Renderer(format!("PNG 编码: {error}")))?;
+        let mut writer = encoder.write_header().map_err(|error| {
+            WinError::Renderer(mirrorage_core::loc!(
+                format,
+                "PNG 编码: {error}",
+                "PNG encoding: {error}"
+            ))
+        })?;
+        writer.write_image_data(rgba).map_err(|error| {
+            WinError::Renderer(mirrorage_core::loc!(
+                format,
+                "PNG 编码: {error}",
+                "PNG encoding: {error}"
+            ))
+        })?;
     }
     Ok(Some(png))
 }
@@ -464,7 +516,9 @@ fn read_bytes(format: u32) -> Result<Option<Vec<u8>>> {
     }
     let pointer = unsafe { GlobalLock(handle) };
     if pointer.is_null() {
-        return Err(WinError::Renderer("GlobalLock 失败".into()));
+        return Err(WinError::Renderer(
+            mirrorage_core::locale::tr("GlobalLock 失败", "GlobalLock failed").into(),
+        ));
     }
     let bytes = unsafe { std::slice::from_raw_parts(pointer.cast::<u8>(), size) }.to_vec();
     let _ = unsafe { GlobalUnlock(handle) };
@@ -477,7 +531,9 @@ fn write_bytes(format: u32, data: &[u8]) -> Result<()> {
     let pointer = unsafe { GlobalLock(handle) };
     if pointer.is_null() {
         let _ = unsafe { GlobalFree(Some(handle)) };
-        return Err(WinError::Renderer("GlobalLock 失败".into()));
+        return Err(WinError::Renderer(
+            mirrorage_core::locale::tr("GlobalLock 失败", "GlobalLock failed").into(),
+        ));
     }
     unsafe {
         std::ptr::copy_nonoverlapping(data.as_ptr(), pointer.cast::<u8>(), data.len());
@@ -502,7 +558,9 @@ pub fn write_text(text: &str) -> Result<()> {
     let pointer = unsafe { GlobalLock(handle) };
     if pointer.is_null() {
         let _ = unsafe { GlobalFree(Some(handle)) };
-        return Err(WinError::Renderer("GlobalLock 失败".into()));
+        return Err(WinError::Renderer(
+            mirrorage_core::locale::tr("GlobalLock 失败", "GlobalLock failed").into(),
+        ));
     }
     unsafe {
         std::ptr::copy_nonoverlapping(units.as_ptr().cast::<u8>(), pointer.cast::<u8>(), bytes);

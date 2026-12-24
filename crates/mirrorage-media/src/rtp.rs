@@ -46,27 +46,38 @@ pub const fn is_rtcp(data: &[u8]) -> bool {
 /// 解析 RTP 头。
 pub fn parse_header(data: &[u8]) -> Result<RtpHeader> {
     if data.len() < 12 {
-        return Err(MediaStreamError::Rtp("短于 12 字节".into()));
+        return Err(MediaStreamError::Rtp(
+            mirrorage_core::locale::tr("短于 12 字节", "Shorter than 12 bytes").into(),
+        ));
     }
     if data[0] >> 6 != 2 {
-        return Err(MediaStreamError::Rtp(format!(
+        return Err(MediaStreamError::Rtp(mirrorage_core::loc!(
+            format,
             "版本 {}，期望 2",
+            "Version {}, expected 2",
             data[0] >> 6
         )));
     }
     if is_rtcp(data) {
-        return Err(MediaStreamError::Rtp("收到 RTCP 包".into()));
+        return Err(MediaStreamError::Rtp(
+            mirrorage_core::locale::tr("收到 RTCP 包", "Received RTCP packet").into(),
+        ));
     }
     let mut offset = 12 + 4 * usize::from(data[0] & 0x0f);
     if data[0] & 0x10 != 0 {
         if data.len() < offset + 4 {
-            return Err(MediaStreamError::Rtp("扩展头被截断".into()));
+            return Err(MediaStreamError::Rtp(
+                mirrorage_core::locale::tr("扩展头被截断", "Extension header truncated").into(),
+            ));
         }
         let words = usize::from(u16::from_be_bytes([data[offset + 2], data[offset + 3]]));
         offset += 4 + words * 4;
     }
     if offset > data.len() {
-        return Err(MediaStreamError::Rtp("头长度越过包".into()));
+        return Err(MediaStreamError::Rtp(
+            mirrorage_core::locale::tr("头长度越过包", "Header length exceeds packet boundary")
+                .into(),
+        ));
     }
     Ok(RtpHeader {
         marker: data[1] & 0x80 != 0,
@@ -84,11 +95,16 @@ pub fn payload_end(data: &[u8], header: &RtpHeader) -> Result<usize> {
     let mut end = data.len();
     if header.padding {
         if end == header.payload_offset {
-            return Err(MediaStreamError::Rtp("填充包没有负载".into()));
+            return Err(MediaStreamError::Rtp(
+                mirrorage_core::locale::tr("填充包没有负载", "Padding packet has no payload")
+                    .into(),
+            ));
         }
         let padding = usize::from(data[end - 1]);
         if padding == 0 || padding > end - header.payload_offset {
-            return Err(MediaStreamError::Rtp("填充长度非法".into()));
+            return Err(MediaStreamError::Rtp(
+                mirrorage_core::locale::tr("填充长度非法", "Invalid padding length").into(),
+            ));
         }
         end -= padding;
     }

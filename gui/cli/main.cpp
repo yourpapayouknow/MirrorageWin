@@ -4,18 +4,6 @@
 namespace mrg {
 namespace {
 
-// 输出 CLI 使用说明。
-void prtuse() {
-    std::wprintf(L"用法: mirrorage-gui-cli <命令> [参数]\n"
-                 L"  --self-test           校验配置读写、DXGI枚举与命令构造\n"
-                 L"  --list-adapters       列出DXGI显卡序号\n"
-                 L"  --list-hosts          列出已保存主机档案与指纹\n"
-                 L"  --show-config         打印当前后端可执行文件与配置摘要\n"
-                 L"  --probe <host> [port] 执行一次同步能力探测\n"
-                 L"  --moon-probe <host[:port]>  读取 Sunshine 在线状态\n"
-                 L"  --moon-list <host[:port]>   列出已配对主机的应用\n");
-}
-
 // 真实控制台用 Unicode 输出；重定向到文件/管道时保留 UTF-8。
 void printMoonLine(const std::wstring& text, bool error = false) {
     const auto handle = GetStdHandle(error ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
@@ -29,11 +17,43 @@ void printMoonLine(const std::wstring& text, bool error = false) {
     std::fwrite(utf8.data(), 1, utf8.size(), error ? stderr : stdout);
 }
 
+// 输出 CLI 使用说明。
+void prtuse() {
+    printMoonLine(tr(L"用法: mirrorage-gui-cli <命令> [参数]\n"
+                     L"  --self-test                 校验配置读写、DXGI 枚举与命令构造\n"
+                     L"  --list-adapters             列出 DXGI 显卡序号\n"
+                     L"  --list-hosts                列出已保存主机档案与指纹\n"
+                     L"  --show-config               打印当前后端可执行文件与配置摘要\n"
+                     L"  --probe <host> [port]       执行一次同步能力探测\n"
+                     L"  --moon-probe <host[:port]>  读取 Sunshine 在线状态\n"
+                     L"  --moon-list <host[:port]>   列出已配对主机的应用",
+                     L"Usage: mirrorage-gui-cli <command> [arguments]\n"
+                     L"  --self-test                 Test settings, DXGI enumeration and command construction\n"
+                     L"  --list-adapters             List DXGI graphics adapters\n"
+                     L"  --list-hosts                List saved hosts and fingerprints\n"
+                     L"  --show-config               Show backend executable and configuration\n"
+                     L"  --probe <host> [port]       Test host connectivity and capabilities\n"
+                     L"  --moon-probe <host[:port]>  Check Sunshine host status\n"
+                     L"  --moon-list <host[:port]>   List applications on a paired host"));
+}
+
+void selectCliLanguage() {
+    wchar_t language[16]{};
+    const auto length = GetEnvironmentVariableW(L"MIRRORAGE_UI_LANGUAGE",language,16);
+    if (length > 0 && length < 16) {
+        if (lstrcmpiW(language,L"en")==0 || lstrcmpiW(language,L"en-US")==0) { setLocale(2); return; }
+        if (lstrcmpiW(language,L"zh")==0 || lstrcmpiW(language,L"zh-CN")==0) { setLocale(1); return; }
+    }
+    AppCfg cfg;
+    ldprfs(cfg);
+    setLocale(cfg.language);
+}
+
 // 运行 CLI 业务自检。
 int cliself() {
     const auto adps = enumadp();
     if (adps.empty()) {
-        std::fwprintf(stderr, L"未检测到DXGI显卡\n");
+        printMoonLine(tr(L"未检测到DXGI显卡",L"No DXGI graphics adapter found"), true);
         return 1;
     }
     AppCfg cfg;
@@ -133,6 +153,7 @@ int cliself() {
 
 // CLI 参数解析与业务分派入口。
 int runcli(int argc, wchar_t** argv) {
+    selectCliLanguage();
     if (argc < 2) {
         prtuse();
         return 2;
@@ -140,7 +161,7 @@ int runcli(int argc, wchar_t** argv) {
     const std::wstring cmd = argv[1];
     if (cmd == L"--moon-probe" || cmd == L"--moon-list") {
         if (argc != 3 || trmstr(argv[2]).empty()) {
-            printMoonLine(L"需要一个主机地址，可带端口，例如 127.0.0.1:47989。", true);
+            printMoonLine(tr(L"需要一个主机地址，可带端口，例如 127.0.0.1:47989。",L"Enter a host address, optionally with a port, e.g. 127.0.0.1:47989."), true);
             return 2;
         }
         const bool probe = cmd == L"--moon-probe";
@@ -183,14 +204,14 @@ int runcli(int argc, wchar_t** argv) {
     }
     if (cmd == L"--probe") {
         if (argc < 3) {
-            std::fwprintf(stderr, L"缺少主机参数\n");
+            printMoonLine(tr(L"缺少主机参数",L"Host argument is missing"),true);
             return 2;
         }
         AppCfg cfg;
         ldprfs(cfg);
         fndbin(cfg);
         if (cfg.rustexe.empty()) {
-            std::fwprintf(stderr, L"未找到mirrorage.exe\n");
+            printMoonLine(tr(L"未找到mirrorage.exe",L"mirrorage.exe not found"),true);
             return 1;
         }
         HostPrf p = defprf();

@@ -5,6 +5,7 @@
 #define NOMINMAX
 #endif
 #include "moon_softvideo.h"
+#include "mrg_locale.h"
 #include "moon_pyro.h"
 #include <d3d11.h>
 #include <dwmapi.h>
@@ -297,7 +298,7 @@ struct MoonSoftVideo::Impl {
         if (!scratch || scratch.use_count()!=1) scratch=std::make_shared<Frame>();
         const bool converted=convert(input,scratch->pixels);
         scratch->width=input.width; scratch->height=input.height;
-        if (!converted) return fail(L"Software decoder produced an unsupported pixel format");
+        if (!converted) return fail(tr(L"软件解码器输出了不受支持的像素格式",L"Software decoder produced an unsupported pixel format"));
         std::shared_ptr<const Impl::Frame> latest;
         {
             std::lock_guard<std::mutex> lock(mutex);
@@ -347,16 +348,16 @@ bool MoonSoftVideo::supports(int videoFormat) {
 
 bool MoonSoftVideo::open(HWND window,int videoFormat,int width,int height) {
     auto& i=*impl_;
-    if (i.ctx || !window || width<=0 || height<=0) return i.fail(L"Invalid software renderer initialization");
-    if (!i.api.ready) return i.fail(L"Software decoder FFmpeg runtime is missing or incompatible");
+    if (i.ctx || !window || width<=0 || height<=0) return i.fail(tr(L"无效的软件渲染器初始化",L"Invalid software renderer initialization"));
+    if (!i.api.ready) return i.fail(tr(L"软件解码所需 FFmpeg 运行库缺失或不兼容",L"Software decoder FFmpeg runtime is missing or incompatible"));
     const auto id=codecFor(videoFormat);
-    if (id==AV_CODEC_ID_NONE || (videoFormat & VIDEO_FORMAT_MASK_10BIT)) return i.fail(L"Selected video format requires a different renderer");
+    if (id==AV_CODEC_ID_NONE || (videoFormat & VIDEO_FORMAT_MASK_10BIT)) return i.fail(tr(L"所选视频格式需要其他渲染器",L"Selected video format requires a different renderer"));
     const AVCodec* codec=softwareDecoder(i.api,videoFormat);
-    if (!codec) return i.fail(L"Packaged FFmpeg does not include the negotiated video decoder");
+    if (!codec) return i.fail(tr(L"此 FFmpeg 构建缺少协商所需的视频解码器",L"Packaged FFmpeg does not include the negotiated video decoder"));
     i.ctx=i.api.alloc(codec);
     i.pkt=i.api.allocPacket();
     i.frame=i.api.allocFrame();
-    if (!i.ctx || !i.pkt || !i.frame) return i.fail(L"Unable to allocate software decoder");
+    if (!i.ctx || !i.pkt || !i.frame) return i.fail(tr(L"无法分配软件解码器",L"Unable to allocate software decoder"));
     i.ctx->width=width;
     i.ctx->height=height;
     i.ctx->thread_count=std::clamp<int>(GetActiveProcessorCount(ALL_PROCESSOR_GROUPS),1,4);
@@ -364,20 +365,20 @@ bool MoonSoftVideo::open(HWND window,int videoFormat,int width,int height) {
     i.ctx->flags|=AV_CODEC_FLAG_LOW_DELAY;
     i.ctx->pkt_timebase=AVRational{1,1000000};
     i.hwnd=window;
-    if (i.api.codecOpen(i.ctx,codec,nullptr)<0) return i.fail(L"Unable to open negotiated software decoder");
+    if (i.api.codecOpen(i.ctx,codec,nullptr)<0) return i.fail(tr(L"无法打开协商的软件解码器",L"Unable to open negotiated software decoder"));
     return true;
 }
 
 bool MoonSoftVideo::submit(const uint8_t* data,size_t size,int64_t pts,bool idr,uint64_t& decoded,uint64_t& presented) {
     auto& i=*impl_;
-    if (!i.ctx || !data || !size || size>size_t(INT_MAX)) return i.fail(L"Invalid software video access unit");
-    if (i.api.newPacket(i.pkt,static_cast<int>(size))<0) return i.fail(L"Unable to allocate video packet");
+    if (!i.ctx || !data || !size || size>size_t(INT_MAX)) return i.fail(tr(L"无效的软件视频访问单元",L"Invalid software video access unit"));
+    if (i.api.newPacket(i.pkt,static_cast<int>(size))<0) return i.fail(tr(L"无法分配视频数据包",L"Unable to allocate video packet"));
     memcpy(i.pkt->data,data,size);
     i.pkt->pts=pts;
     i.pkt->flags=idr?AV_PKT_FLAG_KEY:0;
     const int sent=i.api.send(i.ctx,i.pkt);
     i.api.unrefPacket(i.pkt);
-    if (sent<0) return i.fail(L"Software decoder rejected access unit");
+    if (sent<0) return i.fail(tr(L"软件解码器拒绝访问单元",L"Software decoder rejected access unit"));
     int status{};
     while ((status=i.api.receive(i.ctx,i.frame))>=0) {
         ++decoded;
@@ -385,12 +386,12 @@ bool MoonSoftVideo::submit(const uint8_t* data,size_t size,int64_t pts,bool idr,
         i.api.unrefFrame(i.frame);
         if (!shown) return false;
     }
-    if (status!=AVERROR(EAGAIN) && status!=AVERROR_EOF) return i.fail(L"Software decoder could not produce a video frame");
+    if (status!=AVERROR(EAGAIN) && status!=AVERROR_EOF) return i.fail(tr(L"软件解码器无法输出视频帧",L"Software decoder could not produce a video frame"));
     return true;
 }
 bool MoonSoftVideo::openRaw(HWND window) {
     auto& i=*impl_;
-    if (i.ctx || i.hwnd || !window) return i.fail(L"Invalid raw video renderer initialization");
+    if (i.ctx || i.hwnd || !window) return i.fail(tr(L"无效的原始视频渲染器初始化",L"Invalid raw video renderer initialization"));
     i.hwnd=window;
     return true;
 }
@@ -445,16 +446,16 @@ struct PyroApi {
     PyroApi() {
         wchar_t path[32768]{};
         const DWORD n=GetModuleFileNameW(nullptr,path,ARRAYSIZE(path));
-        if (!n || n>=ARRAYSIZE(path)) { problem=L"无法确定 PyroWave 模块目录"; return; }
+        if (!n || n>=ARRAYSIZE(path)) { problem=tr(L"无法确定 PyroWave 模块目录",L"Unable to locate the PyroWave module directory"); return; }
         const auto sdk=std::filesystem::path(path).parent_path()/L"libpyrowave-shared-101.dll";
         module=LoadLibraryExW(sdk.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-        if (!module) { problem=L"可选 PyroWave 解码模块未安装"; return; }
-#define MRG_PY_LOAD(member,name) member=reinterpret_cast<decltype(member)>(GetProcAddress(module,#name)); if(!member){problem=L"PyroWave 模块接口不兼容";return;}
+        if (!module) { problem=tr(L"可选 PyroWave 解码模块未安装",L"Optional PyroWave decoder module is not installed"); return; }
+#define MRG_PY_LOAD(member,name) member=reinterpret_cast<decltype(member)>(GetProcAddress(module,#name)); if(!member){problem=tr(L"PyroWave 模块接口不兼容",L"Incompatible PyroWave module interface");return;}
         MRG_PY_LOAD(version,pyrowave_get_api_version);
         uint32_t major{},minor{},patch{};
         version(&major,&minor,&patch);
         if (major!=PYROWAVE_API_VERSION_MAJOR || minor!=PYROWAVE_API_VERSION_MINOR || patch!=PYROWAVE_API_VERSION_PATCH) {
-            problem=L"PyroWave 模块版本不匹配"; return;
+            problem=tr(L"PyroWave 模块版本不匹配",L"PyroWave module version mismatch"); return;
         }
         MRG_PY_LOAD(createDefault,pyrowave_create_default_device);
         MRG_PY_LOAD(destroyDevice,pyrowave_device_destroy);
@@ -513,17 +514,17 @@ bool MoonPyroVideo::open(HWND window,int width,int height) {
 #if MRG_HAS_PYRO_SDK
     if(i.device || i.decoder || !window || width<=0 || height<=0 ||
        width>16384 || height>16384 || (width&1) || (height&1) || size_t(width)*height>size_t(8192)*8192)
-        return i.fail(L"PyroWave 分辨率必须为有效偶数像素尺寸");
+        return i.fail(tr(L"PyroWave 分辨率必须为有效偶数像素尺寸",L"PyroWave requires valid even-numbered dimensions"));
     i.api=std::make_unique<PyroApi>();
     if(!i.api->ready) return i.fail(i.api->problem);
     if(i.api->createDefault(&i.device)!=PYROWAVE_SUCCESS || !i.device)
-        return i.fail(L"PyroWave 需要兼容 Vulkan 设备及驱动");
+        return i.fail(tr(L"PyroWave 需要兼容 Vulkan 设备及驱动",L"PyroWave requires a compatible Vulkan device and driver"));
     pyrowave_decoder_create_info params{};
     params.device=i.device;params.width=width;params.height=height;
     params.chroma=PYROWAVE_CHROMA_SUBSAMPLING_420;
     params.fragment_path=i.api->fragment(i.device);
     if(i.api->createDecoder(&params,&i.decoder)!=PYROWAVE_SUCCESS || !i.decoder)
-        return i.fail(L"无法创建 PyroWave Vulkan 解码器");
+        return i.fail(tr(L"无法创建 PyroWave Vulkan 解码器",L"Unable to create the PyroWave Vulkan decoder"));
     const size_t luma=size_t(width)*height,chroma=luma/4;
     i.planes.resize(luma+2*chroma);
     i.buffer.data[0]=i.planes.data();
@@ -539,24 +540,24 @@ bool MoonPyroVideo::open(HWND window,int width,int height) {
     return true;
 #else
     (void)window;(void)width;(void)height;
-    return i.fail(L"构建时缺少可选 PyroWave SDK");
+    return i.fail(tr(L"构建时缺少可选 PyroWave SDK",L"Optional PyroWave SDK is not included in this build"));
 #endif
 }
 bool MoonPyroVideo::submit(const uint8_t* data,size_t size,uint64_t& decoded,uint64_t& presented) {
     auto& i=*impl_;
 #if MRG_HAS_PYRO_SDK
-    if(!i.decoder || !data || !size || size>128*1024*1024) return i.fail(L"PyroWave 视频帧尺寸无效");
+    if(!i.decoder || !data || !size || size>128*1024*1024) return i.fail(tr(L"PyroWave 视频帧尺寸无效",L"Invalid PyroWave frame size"));
     // GameStream common-c already reassembles one complete frame's codec payload.
     // Independent frames are accepted exactly as in upstream V+.
     i.api->clear(i.decoder);
     if(i.api->push(i.decoder,data,size)!=PYROWAVE_SUCCESS || !i.api->readyFrame(i.decoder,false))
-        return i.fail(L"PyroWave 视频帧不完整");
+        return i.fail(tr(L"PyroWave 视频帧不完整",L"Incomplete PyroWave frame"));
     pyrowave_color_metadata color{};
     if(!i.api->metadata(i.decoder,&color) ||
        color.primaries!=PYROWAVE_COLOR_PRIMARIES_BT709 || color.transfer!=PYROWAVE_TRANSFER_BT709 ||
        color.transform!=PYROWAVE_YCBCR_BT709 || color.range!=PYROWAVE_YCBCR_FULL || color.chroma_siting>1)
-        return i.fail(L"当前可选 PyroWave 路径只支持 SDR BT.709 全范围");
-    if(i.api->readCpu(i.decoder,&i.buffer)!=PYROWAVE_SUCCESS) return i.fail(L"PyroWave Vulkan 解码或回读失败");
+        return i.fail(tr(L"当前可选 PyroWave 路径只支持 SDR BT.709 全范围",L"The optional PyroWave path supports only SDR BT.709 full range"));
+    if(i.api->readCpu(i.decoder,&i.buffer)!=PYROWAVE_SUCCESS) return i.fail(tr(L"PyroWave Vulkan 解码或回读失败",L"PyroWave Vulkan decoding or readback failed"));
     ++decoded;
     if(!i.surface.presentPlanes(static_cast<uint8_t*>(i.buffer.data[0]),static_cast<uint8_t*>(i.buffer.data[1]),
         static_cast<uint8_t*>(i.buffer.data[2]),i.buffer.width,i.buffer.height,presented))
@@ -564,7 +565,7 @@ bool MoonPyroVideo::submit(const uint8_t* data,size_t size,uint64_t& decoded,uin
     return true;
 #else
     (void)data;(void)size;(void)decoded;(void)presented;
-    return i.fail(L"构建时缺少可选 PyroWave SDK");
+    return i.fail(tr(L"构建时缺少可选 PyroWave SDK",L"Optional PyroWave SDK is not included in this build"));
 #endif
 }
 void MoonPyroVideo::setPresentation(bool stretch,bool vsync) { impl_->surface.setPresentation(stretch,vsync); }

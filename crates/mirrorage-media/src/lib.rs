@@ -30,13 +30,13 @@ pub fn tcp_now_ms() -> u64 {
 #[derive(Debug, thiserror::Error)]
 pub enum MediaStreamError {
     /// RTP 包非法。
-    #[error("RTP 包非法: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("RTP 包非法: ", "Invalid RTP packet: "))]
     Rtp(String),
     /// SRTP 认证失败。
-    #[error("SRTP 认证失败")]
+    #[error("{_mrg_l0}", _mrg_l0 = mirrorage_core::locale::tr("SRTP 认证失败", "SRTP authentication failed"))]
     Authentication,
     /// 加密数据非法。
-    #[error("SRTP 数据非法: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("SRTP 数据非法: ", "Invalid SRTP data: "))]
     Srtp(String),
 }
 

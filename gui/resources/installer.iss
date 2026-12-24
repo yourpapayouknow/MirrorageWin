@@ -43,7 +43,7 @@ WizardSmallImageFile=installer-icon.png
 WizardImageFile=installer-icon.png
 WizardKeepAspectRatio=yes
 LicenseFile={#SetupLicense}
-SetupLogging=yes
+SetupLogging=no
 OutputBaseFilename=MirrorageSetup
 
 [Languages]
@@ -135,7 +135,13 @@ begin
   end;
 
   ExtractTemporaryFile('MirrorageWin.msi');
-  MsiLog := ChangeFileExt(ExpandConstant('{log}'), '.msi.log');
+  { Ordinary successful installs leave no persistent setup diagnostic file.
+    Explicit /LOG requests are user-selected and keep their companion MSI log. }
+  MsiLog := ExpandConstant('{log}');
+  if MsiLog = '' then
+    MsiLog := ExpandConstant('{tmp}\MirrorageInstall.log')
+  else
+    MsiLog := ChangeFileExt(MsiLog, '.msi.log');
   Params := '/i "' + ExpandConstant('{tmp}\MirrorageWin.msi') +
     '" /qn /norestart REBOOT=ReallySuppress /L*v "' + MsiLog + '" INSTALLFOLDER="' + Target + '"';
   { Inno 6.7.4 disables WOW64 redirection for Exec in x64 install mode. }

@@ -58,7 +58,14 @@ void dialogSmoke(){
     while(GetTickCount64()<deadline){
         EnumThreadWindows(thread,[](HWND h,LPARAM p)->BOOL{if(GetDlgItem(h,101)){*(HWND*)p=h;return FALSE;}return TRUE;},(LPARAM)&dlg);
         if(dlg&&IsWindowEnabled(GetDlgItem(dlg,104))){auto n=SendDlgItemMessageW(dlg,101,LB_GETCOUNT,0,0);
-            wchar_t env[400]{};SendDlgItemMessageW(dlg,102,WM_GETTEXT,400,(LPARAM)env);ok=n>=0&&env[0]&&GetDlgItem(dlg,105)&&!GetDlgItem(dlg,106);break;}
+            wchar_t env[400]{},heading[100]{},refresh[100]{},close[100]{};
+            SendDlgItemMessageW(dlg,102,WM_GETTEXT,400,(LPARAM)env);
+            SendDlgItemMessageW(dlg,108,WM_GETTEXT,100,(LPARAM)heading);
+            SendDlgItemMessageW(dlg,104,WM_GETTEXT,100,(LPARAM)refresh);
+            SendDlgItemMessageW(dlg,IDCANCEL,WM_GETTEXT,100,(LPARAM)close);
+            ok=n>=0&&env[0]&&GetDlgItem(dlg,105)&&!GetDlgItem(dlg,106)&&
+                std::wstring(heading)==tr(L"本机USB转发",L"Local USB forwarding")&&
+                std::wstring(refresh)==tr(L"刷新",L"Refresh")&&std::wstring(close)==tr(L"关闭",L"Close");break;}
         if(job.wait_for(std::chrono::milliseconds(25))==std::future_status::ready)break;
     }
     if(dlg)PostMessageW(dlg,WM_CLOSE,0,0);ck(job.wait_for(std::chrono::seconds(10))==std::future_status::ready,"close manager");job.get();CloseDesktop(desktop);
@@ -86,22 +93,22 @@ bool capture(HWND h,const std::string& file){
     }
     DeleteDC(canvas);ReleaseDC(h,screen);return ok;
 }
-void dialogVisual(const std::string& directory){
+void dialogVisual(const std::string& directory,bool confirmationsOnly=false){
     auto previous=SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     struct RestoreDpi{DPI_AWARENESS_CONTEXT context;~RestoreDpi(){if(context)SetThreadDpiAwarenessContext(context);}} restore{previous};
     std::wstring desktopName=L"MirrorageUsbVisual-"+std::to_wstring(GetCurrentProcessId());
     auto desktop=CreateDesktopW(desktopName.c_str(),nullptr,nullptr,0,GENERIC_ALL,nullptr);
     ck(desktop!=nullptr,"private desktop");MoonUsbSession simulation;
     const char* names[]={"usb-settings","usb-session","usb-authorize","usb-forward","usb-revoke"};
-    for(int i=0;i<5;++i){
+    for(int i=confirmationsOnly?2:0;i<5;++i){
         std::promise<DWORD> tid;auto got=tid.get_future();std::atomic<bool> accepted{false};
         auto job=std::async(std::launch::async,[&]{
             if(!SetThreadDesktop(desktop)){tid.set_value(0);return;}
             SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
             RoInitialize(RO_INIT_SINGLETHREADED);tid.set_value(GetCurrentThreadId());
             if(i<2)moonUsbMenu(nullptr,i==1?&simulation:nullptr,i==1?L"test.local":L"");
-            else {UsbDevice d{L"1-2",L"test",L"测试用USB外设",L"",i==4,false};
-                accepted=moonUsbConfirm(nullptr,d,i==3?L"测试主机 · 192.0.2.1":L"");}
+            else {UsbDevice d{L"1-2",L"test",tr(L"测试用USB外设",L"Test USB device"),L"",i==4,false};
+                accepted=moonUsbConfirm(nullptr,d,i==3?tr(L"测试主机 · 192.0.2.1",L"Test host · 192.0.2.1"):L"");}
             RoUninitialize();
         });
         auto thread=got.get();ck(thread!=0,"dialog thread desktop");HWND dlg=nullptr;bool ok=false;
@@ -118,6 +125,10 @@ void dialogVisual(const std::string& directory){
                     return TRUE;},reinterpret_cast<LPARAM>(&ok));
                 if(i>=2)ok=ok&&LOWORD(SendMessageW(dlg,DM_GETDEFID,0,0))==IDCANCEL;
                 if(i==1)ok=ok&&GetDlgItem(dlg,106)&&GetDlgItem(dlg,107)&&!IsWindowEnabled(GetDlgItem(dlg,107));
+                auto childText=[&](int id){wchar_t buf[200]{};SendDlgItemMessageW(dlg,id,WM_GETTEXT,200,reinterpret_cast<LPARAM>(buf));return std::wstring(buf);};
+                ok=ok&&childText(IDCANCEL)==(i<2?tr(L"关闭",L"Close"):tr(L"取消",L"Cancel"));
+                if(i<2)ok=ok&&childText(104)==tr(L"刷新",L"Refresh")&&childText(108)==tr(L"本机USB转发",L"Local USB forwarding");
+                else ok=ok&&childText(IDOK)==(i==2?tr(L"授权设备",L"Authorize"):i==3?tr(L"开始转发",L"Forward"):tr(L"取消授权",L"Revoke"));
                 ok=capture(dlg,directory+"/"+names[i]+".bmp")&&ok;break;
             }
             if(job.wait_for(std::chrono::milliseconds(25))==std::future_status::ready)break;
@@ -136,6 +147,7 @@ int main(int argc,char** argv){
     try{
         if(argc==2 && std::string(argv[1])=="--dialog-smoke"){dialogSmoke();return 0;}
         if(argc==3 && std::string(argv[1])=="--dialog-visual"){dialogVisual(argv[2]);return 0;}
+        if(argc==3 && std::string(argv[1])=="--dialog-confirm-visual"){dialogVisual(argv[2],true);return 0;}
         if(argc==2 && std::string(argv[1])=="--preflight"){auto r=moonUsbInventory();std::cout<<"read-only local inventory: "<<r.devices.size()<<" entries; "<<(r.issue.empty()?"USB/IP ready":"system prerequisite missing")<<"\n";return 0;}
         for(auto x:{L"",L"1-2;test",L"1-",L"-1",L"0-1",L"12-1000",L"1-2-3",L"1-?"})ck(!moonUsbBusId(x),"bad bus id");
         ck(moonUsbBusId(L"1-3")&&moonUsbBusId(L"25-120"),"valid bus ids");

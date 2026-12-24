@@ -101,25 +101,25 @@ pub fn fl_drg(id: u32, names: &[&str]) -> Result<Vec<u8>, MessageError> {
 #[derive(Debug, thiserror::Error)]
 pub enum MessageError {
     /// 底层 I/O 失败。
-    #[error("I/O 错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("I/O 错误: ", "I/O error: "))]
     Io(#[from] std::io::Error),
     /// 帧缓冲错误。
-    #[error("帧缓冲错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("帧缓冲错误: ", "Framebuffer error: "))]
     Framebuffer(#[from] FramebufferError),
     /// 编码解码错误。
-    #[error("解码错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("解码错误: ", "Decoder error: "))]
     Decode(#[from] DecodeError),
     /// 尚未实现的编码。
-    #[error("不支持的编码: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("不支持的编码: ", "Unsupported encoding: "))]
     UnsupportedEncoding(Encoding),
     /// MVS 解码失败。
-    #[error("MVS 解码失败: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("MVS 解码失败: ", "MVS decoding failed: "))]
     Mvs(String),
     /// 未知服务器消息。
-    #[error("不支持的服务器消息: 0x{0:02X}")]
+    #[error("{_mrg_l0}{0:02X}", _mrg_l0 = mirrorage_core::locale::tr("不支持的服务器消息: 0x", "Unsupported server message: 0x"))]
     UnsupportedServerMessage(u8),
     /// 消息超过上限。
-    #[error("消息长度 {length} 超过 {limit} 字节上限")]
+    #[error("{_mrg_l0}{length}{_mrg_l1}{limit}{_mrg_l2}", _mrg_l0 = mirrorage_core::locale::tr("消息长度 ", "Message length "), _mrg_l1 = mirrorage_core::locale::tr(" 超过 ", " exceeds the "), _mrg_l2 = mirrorage_core::locale::tr(" 字节上限", "-byte limit"))]
     TooLarge {
         /// 实际长度。
         length: usize,
@@ -127,7 +127,7 @@ pub enum MessageError {
         limit: usize,
     },
     /// 协议字段非法。
-    #[error("协议错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("协议错误: ", "Protocol error: "))]
     Protocol(String),
 }
 

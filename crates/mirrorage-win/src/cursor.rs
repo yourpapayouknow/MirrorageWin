@@ -31,14 +31,23 @@ impl SystemCursor {
         scale: u32,
     ) -> Result<Self> {
         if width == 0 || height == 0 || width > 256 || height > 256 {
-            return Err(WinError::InvalidArgument("光标尺寸非法"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "光标尺寸非法",
+                "Invalid cursor dimensions",
+            )));
         }
         if hotspot.0 >= width || hotspot.1 >= height {
-            return Err(WinError::InvalidArgument("光标热点越界"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "光标热点越界",
+                "Cursor hotspot out of bounds",
+            )));
         }
         let expected = width as usize * height as usize * 4;
         if pixels.len() < expected {
-            return Err(WinError::InvalidArgument("光标像素不足"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "光标像素不足",
+                "Insufficient cursor pixels",
+            )));
         }
         let scale = scale.max(1);
         let scaled_pixels;
@@ -82,7 +91,10 @@ impl SystemCursor {
         let color = unsafe { CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0)? };
         if bits.is_null() {
             let _ = unsafe { DeleteObject(HGDIOBJ(color.0)) };
-            return Err(WinError::Renderer("光标位图创建失败".into()));
+            return Err(WinError::Renderer(
+                mirrorage_core::locale::tr("光标位图创建失败", "Failed to create cursor bitmap")
+                    .into(),
+            ));
         }
         unsafe {
             std::ptr::copy_nonoverlapping(out_pixels.as_ptr(), bits.cast::<u8>(), out_pixels.len());

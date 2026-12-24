@@ -41,7 +41,9 @@ impl FramePresenter {
         }
         let hdc = unsafe { GetDC(Some(hwnd)) };
         if hdc.0.is_null() {
-            return Err(WinError::Renderer("GetDC 失败".into()));
+            return Err(WinError::Renderer(
+                mirrorage_core::locale::tr("GetDC 失败", "GetDC failed").into(),
+            ));
         }
         let background = RECT {
             left: 0,
@@ -87,7 +89,10 @@ impl FramePresenter {
             return Ok(());
         }
         if pixels.len() < width as usize * height as usize * 4 {
-            return Err(WinError::InvalidArgument("帧缓冲像素不足"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "帧缓冲像素不足",
+                "Insufficient framebuffer pixels",
+            )));
         }
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
@@ -117,7 +122,9 @@ impl FramePresenter {
         );
         let hdc = unsafe { GetDC(Some(hwnd)) };
         if hdc.0.is_null() {
-            return Err(WinError::Renderer("GetDC 失败".into()));
+            return Err(WinError::Renderer(
+                mirrorage_core::locale::tr("GetDC 失败", "GetDC failed").into(),
+            ));
         }
         unsafe { SetStretchBltMode(hdc, COLORONCOLOR) };
         if self.last_client != client {
@@ -149,7 +156,9 @@ impl FramePresenter {
         };
         unsafe { ReleaseDC(Some(hwnd), hdc) };
         if drawn == 0 {
-            return Err(WinError::Renderer("StretchDIBits 失败".into()));
+            return Err(WinError::Renderer(
+                mirrorage_core::locale::tr("StretchDIBits 失败", "StretchDIBits failed").into(),
+            ));
         }
         Ok(())
     }

@@ -95,15 +95,27 @@ impl ironrdp_tokio::NetworkClient for OfflineNla {
 /// 启动 RDP 会话或执行无凭据握手探测。
 pub(crate) fn run(options: &Options, port: u16) -> Result<()> {
     options.vld_view()?;
-    ensure!(options.adapter >= 0, "--adapter 不能为负数");
-    ensure!(
-        options.display_density.is_none() || options.display.is_some(),
-        "--display-density 需要 --display"
+    mirrorage_core::loc!(
+        ensure,
+        options.adapter >= 0,
+        "--adapter 不能为负数",
+        "--adapter must be non-negative"
     );
-    let host = options.host.clone().context("RDP 需要 --host")?;
-    ensure!(
+    mirrorage_core::loc!(
+        ensure,
+        options.display_density.is_none() || options.display.is_some(),
+        "--display-density 需要 --display",
+        "--display-density requires --display"
+    );
+    let host = options.host.clone().context(mirrorage_core::locale::tr(
+        "RDP 需要 --host",
+        "RDP requires --host",
+    ))?;
+    mirrorage_core::loc!(
+        ensure,
         (200..=8192).contains(&options.width) && (200..=8192).contains(&options.height),
-        "RDP 窗口宽高应在 200 到 8192 之间"
+        "RDP 窗口宽高应在 200 到 8192 之间",
+        "RDP window dimensions must be 200–8192 pixels"
     );
     let (width, height, scale) = desk_size(options, options.width, options.height, 100, true)?;
     if options.probe {
@@ -115,18 +127,33 @@ pub(crate) fn run(options: &Options, port: u16) -> Result<()> {
         });
     }
     if options.sync_video {
-        eprintln!("RDP 暂不支持按音频时钟同步视频，使用低延迟呈现");
+        mirrorage_core::loc!(
+            eprintln,
+            "RDP 暂不支持按音频时钟同步视频，使用低延迟呈现",
+            "RDP does not support audio-clock video sync; using low-latency presentation"
+        );
     }
     if options.render_scale == RenderScale::Reduced {
-        eprintln!("RDP 已弃用 0.8× 渲染比例，使用原生客户区像素");
+        mirrorage_core::loc!(
+            eprintln,
+            "RDP 已弃用 0.8× 渲染比例，使用原生客户区像素",
+            "RDP render scale 0.8x is deprecated; using native client-area pixels"
+        );
     }
 
-    let user = options.username.as_deref().context("RDP 需要 --user")?;
+    let user = options
+        .username
+        .as_deref()
+        .context(mirrorage_core::locale::tr(
+            "RDP 需要 --user",
+            "RDP requires --user",
+        ))?;
     let pass = match options.password.clone() {
         Some(pass) => pass,
-        None => {
-            mirrorage_win::load_password(&host, port)?.context("RDP 需要密码或 Windows 凭据")?
-        }
+        None => mirrorage_win::load_password(&host, port)?.context(mirrorage_core::locale::tr(
+            "RDP 需要密码或 Windows 凭据",
+            "RDP requires a password or Windows credentials",
+        ))?,
     };
     let mut cfg = config(user, &pass, width, height);
     set_dpi(&mut cfg, scale);
@@ -163,7 +190,11 @@ pub(crate) fn run(options: &Options, port: u16) -> Result<()> {
             Ok(()) => return Ok(()),
             Err(error) if attempt < retries && (connected || cookie.is_some()) => {
                 let delay = crate::retry_delay(attempt + 1);
-                eprintln!("RDP 会话中断: {error:#}，{delay:?} 后重连");
+                mirrorage_core::loc!(
+                    eprintln,
+                    "RDP 会话中断: {error:#}，{delay:?} 后重连",
+                    "RDP session interrupted: {error:#}; reconnecting in {delay:?}"
+                );
                 std::thread::sleep(delay);
             }
             Err(error) => return Err(error),
@@ -193,9 +224,11 @@ fn mkrdpdr(path: &Path) -> Result<WindowsRdpdrBackendFactory> {
     {
         let mapped = LogicalDriveSelection::new(selected).mapped();
         let missing = selected.difference(mapped);
-        ensure!(
+        mirrorage_core::loc!(
+            ensure,
             missing.is_empty(),
             "RDP 本地盘符不可用: {}",
+            "RDP local drive unavailable: {}",
             missing
                 .iter()
                 .map(|drive| drive.letter())
@@ -207,7 +240,13 @@ fn mkrdpdr(path: &Path) -> Result<WindowsRdpdrBackendFactory> {
     }
 
     let root = std::path::absolute(path)?;
-    ensure!(root.is_dir(), "RDP 共享目录不存在: {}", root.display());
+    mirrorage_core::loc!(
+        ensure,
+        root.is_dir(),
+        "RDP 共享目录不存在: {}",
+        "RDP shared directory does not exist: {}",
+        root.display()
+    );
     Ok(WindowsRdpdrBackendFactory::new(RedirectedDrive::new(
         1, "Share", root, false,
     )?))
@@ -260,7 +299,11 @@ fn view(
         match PerfHud::create(window.hwnd()) {
             Ok(hud) => Some(hud),
             Err(error) => {
-                eprintln!("创建性能叠加层失败: {error}");
+                mirrorage_core::loc!(
+                    eprintln,
+                    "创建性能叠加层失败: {error}",
+                    "Failed to create performance overlay: {error}"
+                );
                 None
             }
         }
@@ -333,10 +376,12 @@ fn view(
         let mut enqueue = |command| -> Result<()> {
             match cmd_tx.try_send(command) {
                 Ok(()) => Ok(()),
-                Err(mpsc::error::TrySendError::Full(_)) => bail!("RDP command queue full"),
+                Err(mpsc::error::TrySendError::Full(_)) => {
+                    mirrorage_core::loc!(bail, "RDP 命令队列已满", "RDP command queue full")
+                }
                 Err(mpsc::error::TrySendError::Closed(_)) => {
                     worker_stopped = true;
-                    bail!("RDP command queue closed")
+                    mirrorage_core::loc!(bail, "RDP 命令队列已关闭", "RDP command queue closed")
                 }
             }
         };
@@ -381,7 +426,11 @@ fn view(
                 }
             }
             if paint.decoded && !got_frame {
-                eprintln!("RDP AVC D3D11 硬解首帧已接收");
+                mirrorage_core::loc!(
+                    eprintln,
+                    "RDP AVC D3D11 硬解首帧已接收",
+                    "First RDP AVC D3D11 hardware-decoded frame received"
+                );
                 println!("[阶段] 首帧已呈现");
                 got_frame = true;
                 if !options.observe {
@@ -392,7 +441,11 @@ fn view(
                 {
                     *pin = Some(value);
                     if let Err(error) = trust::save(host, port, &value) {
-                        eprintln!("保存 RDP 服务器指纹失败: {error}");
+                        mirrorage_core::loc!(
+                            eprintln,
+                            "保存 RDP 服务器指纹失败: {error}",
+                            "Failed to save RDP server fingerprint: {error}"
+                        );
                     }
                 }
                 if options.save_password
@@ -463,7 +516,16 @@ fn view(
                         if down && !f12_down {
                             curtain = !curtain;
                             paint.curtain(curtain);
-                            println!("幕帘: {}", if curtain { "开启" } else { "关闭" });
+                            mirrorage_core::loc!(
+                                println,
+                                "幕帘: {}",
+                                "Curtain: {}",
+                                if curtain {
+                                    mirrorage_core::locale::tr("开启", "On")
+                                } else {
+                                    mirrorage_core::locale::tr("关闭", "Off")
+                                }
+                            );
                         }
                         f12_down = down;
                     }
@@ -536,7 +598,7 @@ fn view(
                         protocol: "RDP",
                         protocol_tone: HudTone::Normal,
                         codec: "RDPGFX",
-                        remote_label: "PC",
+                        remote_label: mirrorage_core::locale::tr("远端", "PC"),
                         resolution: (paint.width, paint.height),
                         total_bytes: 0,
                         rtt_ms: None,
@@ -550,7 +612,7 @@ fn view(
             let mut wait = Duration::MAX;
             if !got_frame {
                 wait = (TIMEOUT * 2).checked_sub(start.elapsed()).context(
-                    "未收到 RDP AVC 首帧，请确认服务端使用 RDPGFX AVC，且目标能使用 D3D11 硬解",
+                    mirrorage_core::locale::tr("未收到 RDP AVC 首帧，请确认服务端使用 RDPGFX AVC，且目标能使用 D3D11 硬解", "No initial RDP AVC frame received. Verify that the server uses RDPGFX AVC and D3D11 hardware decoding is available"),
                 )?;
             }
             if !options.duration.is_zero() {
@@ -585,16 +647,23 @@ fn view(
     cursor.reset(&mut window);
     *connected |= paint.decoded;
     if paint.decoded {
-        eprintln!(
+        mirrorage_core::loc!(
+            eprintln,
             "RDP 图形帧完成={}，提交呈现={}",
-            paint.frames, paint.presents
+            "RDP graphics frames completed={}, presented={}",
+            paint.frames,
+            paint.presents
         );
         paint.log_timing();
     }
     let _ = stop_tx.send(true);
-    let worker_pin = thread
-        .join()
-        .map_err(|_| anyhow::anyhow!("RDP network worker failed"))?;
+    let worker_pin = thread.join().map_err(|_| {
+        mirrorage_core::loc!(
+            anyhow::anyhow,
+            "RDP 网络线程失败",
+            "RDP network worker failed"
+        )
+    })?;
     if interactive {
         *pin = worker_pin;
     }
@@ -922,8 +991,10 @@ async fn link(
     )
     .await??;
     let (tcp, leftover) = framed.into_inner();
-    ensure!(
+    mirrorage_core::loc!(
+        ensure,
         leftover.is_empty(),
+        "RDP TLS 升级前收到意外数据",
         "unexpected data before the RDP TLS upgrade"
     );
     let (tls, cert) = tokio::time::timeout(TIMEOUT, async {
@@ -934,25 +1005,45 @@ async fn link(
         }
     })
     .await?
-    .context("RDP TLS 证书或握手校验失败")?;
+    .context(mirrorage_core::locale::tr(
+        "RDP TLS 证书或握手校验失败",
+        "RDP TLS certificate or handshake validation failed",
+    ))?;
     let peer_der = tls
         .get_ref()
         .1
         .peer_certificates()
         .and_then(|chain| chain.first())
-        .context("RDP server did not send a certificate")?;
+        .context(mirrorage_core::locale::tr(
+            "RDP 服务器未发送证书",
+            "RDP server did not send a certificate",
+        ))?;
     let value = cert_fpr(peer_der.as_ref());
     let changed = pin.is_some_and(|expected| expected != value);
     if let Some(stop) = confirm
         && (changed || needs_review.load(Ordering::Relaxed))
     {
-        ensure!(ask_fpr(value, changed, &stop), "RDP 服务器证书未获确认");
+        mirrorage_core::loc!(
+            ensure,
+            ask_fpr(value, changed, &stop),
+            "RDP 服务器证书未获确认",
+            "RDP server certificate was not accepted"
+        );
         *saved_pin = Some(value);
         if let Err(error) = trust::save(host, port, &value) {
-            eprintln!("保存 RDP 服务器证书失败: {error}");
+            mirrorage_core::loc!(
+                eprintln,
+                "保存 RDP 服务器证书失败: {error}",
+                "Failed to save RDP server certificate: {error}"
+            );
         }
     } else {
-        ensure!(!changed, "RDP 服务器证书指纹不匹配");
+        mirrorage_core::loc!(
+            ensure,
+            !changed,
+            "RDP 服务器证书指纹不匹配",
+            "RDP server certificate fingerprint mismatch"
+        );
     }
     if trust_new && pin.is_none() {
         send_ui(&ui, wake, Ui::Fingerprint(value));
@@ -961,8 +1052,9 @@ async fn link(
     udp.tls.windows_pin = Some(value);
     udp.tls.certificate_validation_callback =
         Some(Arc::new(move |der, _, _| cert_fpr(der) == value));
-    let key = ironrdp_tls::extract_tls_server_public_key(&cert)
-        .context("RDP certificate public key missing")?;
+    let key = ironrdp_tls::extract_tls_server_public_key(&cert).context(
+        mirrorage_core::locale::tr("RDP 证书缺少公钥", "RDP certificate public key missing"),
+    )?;
     let ready = ironrdp_tokio::mark_as_upgraded(begin, &mut connector);
     let mut framed = TokioFramed::new(tls);
     let result = tokio::time::timeout(
@@ -1052,7 +1144,7 @@ async fn link(
                             let frame = stage.process_svc_processor_messages(messages)?;
                             if !frame.is_empty() { framed.write_all(&frame).await?; }
                         }
-                        Err(error) => eprintln!("RDP 剪贴板超时清理失败: {error}"),
+                        Err(error) => mirrorage_core::loc!(eprintln, "RDP 剪贴板超时清理失败: {error}", "RDP clipboard timeout cleanup failed: {error}"),
                     }
                 }
                 continue;
@@ -1115,7 +1207,11 @@ async fn link(
             match update {
                 ActiveStageOutput::ResponseFrame(bytes) => framed.write_all(&bytes).await?,
                 ActiveStageOutput::Terminate(reason) => {
-                    return Err(anyhow::anyhow!("RDP session ended: {reason:?}"));
+                    return Err(mirrorage_core::loc!(
+                        anyhow::anyhow,
+                        "RDP 会话结束: {reason:?}",
+                        "RDP session ended: {reason:?}"
+                    ));
                 }
                 ActiveStageOutput::AutoReconnectCookie(cookie) => {
                     let _ = cookies.send(cookie);
@@ -1171,13 +1267,17 @@ async fn reactivate<S: ironrdp_tokio::FramedRead + FramedWrite>(
                 input_flags,
                 ..
             } => {
-                ensure!(
+                mirrorage_core::loc!(
+                    ensure,
                     stage.reactivate(io, user, share_id, true, false, static_channel_chunk_size),
+                    "RDP 通道块大小无效",
                     "invalid RDP channel chunk size"
                 );
                 return Ok(input_flags);
             }
-            ConnectionActivationState::Redirected { .. } => bail!("RDP redirected the session"),
+            ConnectionActivationState::Redirected { .. } => {
+                mirrorage_core::loc!(bail, "RDP 服务器重定向了会话", "RDP redirected the session")
+            }
             _ => {}
         }
     }
@@ -1202,7 +1302,11 @@ fn old_graphics(action: Action, bytes: &[u8], io: u16) -> Result<()> {
                     | UpdateCode::SurfaceCommands
                     | UpdateCode::Orders
             ) {
-                bail!("服务器发送了传统 RDP 图形，客户端只接受 RDPGFX AVC420");
+                mirrorage_core::loc!(
+                    bail,
+                    "服务器发送了传统 RDP 图形，客户端只接受 RDPGFX AVC420",
+                    "Server sent legacy RDP graphics; client only accepts RDPGFX AVC420"
+                );
             }
         }
     } else if let Ok(pdu) = ironrdp::pdu::mcs::decode_send_data_indication(bytes)
@@ -1211,7 +1315,11 @@ fn old_graphics(action: Action, bytes: &[u8], io: u16) -> Result<()> {
         && pdu.user_data.get(14) == Some(&2)
     {
         // 主通道 Share Data 的 pduType2 为 Update 时拒绝旧画面路径。
-        bail!("服务器发送了慢路径位图，客户端只接受 RDPGFX AVC420");
+        mirrorage_core::loc!(
+            bail,
+            "服务器发送了慢路径位图，客户端只接受 RDPGFX AVC420",
+            "Server sent slow-path bitmap; client only accepts RDPGFX AVC420"
+        );
     }
     Ok(())
 }
@@ -1240,13 +1348,18 @@ async fn probe(host: &str, port: u16, cfg: Config) -> Result<()> {
 
 /// 解析 RDP 指纹，仅接受十六进制字符及冒号分隔符。
 fn prspin(value: &str) -> Result<[u8; 32]> {
-    ensure!(
+    mirrorage_core::loc!(
+        ensure,
         value
             .bytes()
             .all(|byte| byte.is_ascii_hexdigit() || byte == b':'),
-        "RDP 指纹须为 SHA-256 十六进制"
+        "RDP 指纹须为 SHA-256 十六进制",
+        "RDP fingerprint must be SHA-256 hexadecimal"
     );
-    trust::prsfpr(value).context("RDP 指纹须为 SHA-256 十六进制")
+    trust::prsfpr(value).context(mirrorage_core::locale::tr(
+        "RDP 指纹须为 SHA-256 十六进制",
+        "RDP fingerprint must be SHA-256 hexadecimal",
+    ))
 }
 
 /// 计算 DER 证书的 SHA-256 指纹。

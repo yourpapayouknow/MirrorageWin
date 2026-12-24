@@ -34,10 +34,14 @@ impl SrtcpSender {
     /// 保护一个 RTCP 复合包。
     pub fn protect(&mut self, packet: &[u8]) -> Result<Vec<u8>> {
         if packet.len() < 8 || packet.len() > 4096 || !packet.len().is_multiple_of(4) {
-            return Err(MediaStreamError::Srtp("RTCP 包长度非法".into()));
+            return Err(MediaStreamError::Srtp(
+                mirrorage_core::locale::tr("RTCP 包长度非法", "Invalid RTCP packet length").into(),
+            ));
         }
         if self.index >= 0x7fff_ffff {
-            return Err(MediaStreamError::Srtp("SRTCP 序号耗尽".into()));
+            return Err(MediaStreamError::Srtp(
+                mirrorage_core::locale::tr("SRTCP 序号耗尽", "SRTCP sequence exhausted").into(),
+            ));
         }
         let ssrc = u32::from_be_bytes([packet[4], packet[5], packet[6], packet[7]]);
         let mut output = packet.to_vec();

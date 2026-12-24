@@ -1,13 +1,21 @@
 #define MRG_CORE_INTERNALS
 #include "head.h"
+#include <unordered_map>
 
 namespace mrg {
 namespace {
+
+const wchar_t* uiFont(){return localeEnglish()?L"Segoe UI":L"Microsoft YaHei UI";}
 
 // 将 UiColor 转换为 Direct2D 颜色。
 D2D1_COLOR_F d2d(UiColor c, float op = 1.0f) {
     return {c.r, c.g, c.b, c.a * op};
 }
+
+// RDP、Apple 屏幕共享与 Sunshine 封面使用相同的 Core UI 投影参数。
+constexpr ui::Widget::BoxShadowEx kHeroElevation{
+    0.0f, 8.0f, 18.0f, 0.0f, {0.0f, 0.0f, 0.0f, 0.36f}, false
+};
 
 // 为控件设置背景色、圆角、描边及机械下缘。
 ui::Widget& surf(UiWidget hnd, UiColor fill, float rad, UiColor brd = {}, UiColor lip = {}) {
@@ -23,6 +31,15 @@ ui::Widget& surf(UiWidget hnd, UiColor fill, float rad, UiColor brd = {}, UiColo
 // 注册派生控件到句柄表并返回公共句柄。
 UiWidget regw(ui::WidgetPtr ptr) {
     return ui::GetContext().handles.Insert(std::move(ptr));
+}
+
+// Render-thread uploads borrow the decoded pixels, rather than copying the whole image again.
+ui::ResourceKey ownImagePixels(ui::ResourceKind kind,uint64_t generation,int w,int h,int stride,
+                               std::vector<uint8_t>&& pixels) {
+    if(pixels.empty())return {};
+    auto owner=std::make_shared<const std::vector<uint8_t>>(std::move(pixels));
+    return ui::GlobalResourceStore().AddImageShared(kind,generation,w,h,stride,
+                      ui::PixelFormat::BgraPremul,owner->data(),owner,true);
 }
 
 // 用 MingCute SVG 解析缓存按指定区域着色绘制矢量图标。
@@ -82,39 +99,7 @@ public:
         const float cy = (rect.top + rect.bottom) * 0.5f;
         const D2D1_RECT_F badge{rect.left + 16.0f, cy - 12.0f, rect.left + 40.0f, cy + 12.0f};
 
-        constexpr uint64_t kAppIcoGen = (std::numeric_limits<uint64_t>::max)() - 2;
-        auto hasRes = [](const ui::ResourceKey& k) {
-            if (!k.IsValid()) return false;
-            auto res = ui::GlobalResourceStore().Acquire(k);
-            return res && res->bytes;
-        };
-        if (icoKey_.IsValid() && !hasRes(icoKey_)) {
-            icoKey_ = {};
-            icoTried_ = false;
-            icoBmp_.Reset();
-        }
-        if (!icoKey_.IsValid() && !icoTried_) {
-            icoTried_ = true;
-            if (HICON h = static_cast<HICON>(LoadImageW(
-                    GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), IMAGE_ICON, 128, 128, LR_DEFAULTCOLOR))) {
-                std::vector<uint8_t> pixels;
-                int w = 0, hgt = 0, stride = 0;
-                if (r.DecodeHICONToBgraPremul(h, pixels, w, hgt, stride)) {
-                    icoKey_ = ui::GlobalResourceStore().AddImage(
-                        ui::ResourceKind::Icon, kAppIcoGen, w, hgt, stride,
-                        ui::PixelFormat::BgraPremul, pixels.data(), true);
-                }
-                DestroyIcon(h);
-            }
-        }
-        auto res = ui::GlobalResourceStore().Acquire(icoKey_);
-        if (!icoBmp_ && res && res->bytes) {
-            icoBmp_ = r.CreateBitmapFromPixels(res->bytes->data(), res->width, res->height, res->stride);
-        }
-        if (res && res->bytes) {
-            r.RecordImage(icoKey_, badge, ui::ImageSampling::HighQualityCubic);
-            if (icoBmp_) r.DrawBitmapHQ(icoBmp_.Get(), badge, 1.0f);
-        } else {
+        if (!drawAppIcon(r, badge)) {
             r.FillRoundedRect(badge, 6.0f, 6.0f, d2d(pal::primary, 0.20f));
             r.DrawRoundedRect(badge, 6.0f, 6.0f, d2d(pal::primary, 0.55f), 1.0f);
             logo_.Draw(r, {badge.left + 4.0f, badge.top + 4.0f, badge.right - 4.0f, badge.bottom - 4.0f},
@@ -124,7 +109,7 @@ public:
         r.DrawText(app_, {rect.left + 48.0f, rect.top, rect.left + 220.0f, rect.bottom},
                    d2d(pal::txtPri, 0.95f), 13.5f, DWRITE_TEXT_ALIGNMENT_LEADING,
                    DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false,
-                   L"Microsoft YaHei UI");
+                   uiFont());
 
         if (auto* minb = MinBtn(); minb && minb->visible) {
             const float x = minb->rect.left - 1.0f;
@@ -135,9 +120,6 @@ public:
 private:
     std::wstring app_;
     SvgCache logo_;
-    ui::ResourceKey icoKey_{};
-    bool icoTried_ = false;
-    Microsoft::WRL::ComPtr<ID2D1Bitmap> icoBmp_;
 };
 
 // 右侧工作区磨砂容器：仅左上角做 12 DIP 圆角过渡并带高光细线。
@@ -186,7 +168,7 @@ public:
         r.DrawText(title_, {rect.left + 36.0f, rect.top, rect.right - 34.0f, rect.bottom},
                    grpCol, 13.0f, DWRITE_TEXT_ALIGNMENT_LEADING,
                    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false,
-                   L"Microsoft YaHei UI");
+                   uiFont());
         const D2D1_RECT_F chv{rect.right - 28.0f, cy - 8.0f, rect.right - 12.0f, cy + 8.0f};
         (expanded_ ? up_ : dn_).Draw(r, chv, d2d(pal::txtPri, 0.68f));
     }
@@ -273,7 +255,7 @@ public:
                    d2d(pal::txtPri, sel_ ? 1.0f : 0.90f), 13.5f,
                    DWRITE_TEXT_ALIGNMENT_LEADING,
                    sel_ ? DWRITE_FONT_WEIGHT_SEMI_BOLD : DWRITE_FONT_WEIGHT_NORMAL,
-                   DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, L"Microsoft YaHei UI");
+                   DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, uiFont());
     }
 
     bool OnMouseMove(const ui::MouseEvent& e) override {
@@ -318,7 +300,7 @@ public:
     // 按主机协议选择系统壁纸。
     void SetProtocol(int protocol) {
         moon_ = protocol == 2;
-        if (moon_) return;
+        if (moon_) { wallpaper_.SetSrc(""); return; }
         wallpaper_.SetSrc(protocol == 1 ? "wallpaper-windows.jpg" : "wallpaper-macos.jpg");
     }
 
@@ -384,14 +366,14 @@ public:
             return;
         }
 
-        const float tw = r.MeasureTextWidth(text_, 13.0f, L"Microsoft YaHei UI", DWRITE_FONT_WEIGHT_NORMAL);
+        const float tw = r.MeasureTextWidth(text_, 13.0f, uiFont(), DWRITE_FONT_WEIGHT_NORMAL);
         const float tot = 18.0f + 7.0f + tw;
         const float sx = (rect.left + rect.right - tot) * 0.5f;
         ico_.Draw(r, {sx, cy - 9.0f, sx + 18.0f, cy + 9.0f}, fg);
         r.DrawText(text_, {sx + 25.0f, rect.top + dy, rect.right - 4.0f, rect.bottom + dy},
                    fg, 13.0f, DWRITE_TEXT_ALIGNMENT_LEADING,
                    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false,
-                   L"Microsoft YaHei UI");
+                   uiFont());
     }
 
     bool OnMouseMove(const ui::MouseEvent& e) override {
@@ -458,7 +440,10 @@ public:
     SubTab(const wchar_t* text, bool active)
         : text_(text ? text : L""), active_(active) {
         fixedH = 34.0f;
-        fixedW = std::max(56.0f, static_cast<float>(text_.size()) * 14.0f + 12.0f);
+        // English uses proportional Latin glyphs, not one full CJK em per character.
+        float labelWidth=0;
+        for(wchar_t c:text_)labelWidth+=c<128?8.0f:14.0f;
+        fixedW=std::max(56.0f,labelWidth+16.0f);
         cursor = ui::CursorKind::Pointer;
         focusable = true;
     }
@@ -474,7 +459,7 @@ public:
         r.DrawText(text_, {rect.left, rect.top, rect.right, rect.bottom - 4.0f},
                    fg, 14.0f, DWRITE_TEXT_ALIGNMENT_CENTER,
                    active_ ? DWRITE_FONT_WEIGHT_SEMI_BOLD : DWRITE_FONT_WEIGHT_NORMAL,
-                   DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, L"Microsoft YaHei UI");
+                   DWRITE_PARAGRAPH_ALIGNMENT_CENTER, false, uiFont());
         if (active_) {
             const float cx = (rect.left + rect.right) * 0.5f;
             r.FillRoundedRect({cx - 12.0f, rect.bottom - 3.0f, cx + 12.0f, rect.bottom - 0.5f},
@@ -563,7 +548,7 @@ public:
         r.DrawText(label_, {rect.left, circ.bottom + 8.0f, rect.right, rect.bottom},
                    hovered ? d2d(pal::primary) : d2d(pal::txtSec), 13.0f,
                    DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_FONT_WEIGHT_NORMAL,
-                   DWRITE_PARAGRAPH_ALIGNMENT_NEAR, false, L"Microsoft YaHei UI");
+                   DWRITE_PARAGRAPH_ALIGNMENT_NEAR, false, uiFont());
     }
 
     bool OnMouseMove(const ui::MouseEvent& e) override {
@@ -662,6 +647,27 @@ float txtspan(const wchar_t* text) {
 
 }  // namespace
 
+// The title bar and both About pictures use exactly one embedded icon resource.
+bool drawAppIcon(ui::Renderer& r,const D2D1_RECT_F& dest) {
+    constexpr uint64_t generation=(std::numeric_limits<uint64_t>::max)()-2;
+    static ui::ResourceKey key{};
+    static bool attempted=false;
+    if(key.IsValid()&&!ui::GlobalResourceStore().Acquire(key)){key={};attempted=false;}
+    if(!key.IsValid()&&!attempted){
+        attempted=true;
+        if(auto icon=static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(1),
+                                                   IMAGE_ICON,128,128,LR_DEFAULTCOLOR))){
+            std::vector<uint8_t> pixels;int w=0,h=0,stride=0;
+            const bool decoded=r.DecodeHICONToBgraPremul(icon,pixels,w,h,stride);
+            DestroyIcon(icon);
+            if(decoded)key=ownImagePixels(ui::ResourceKind::Icon,generation,w,h,stride,std::move(pixels));
+        }
+    }
+    if(!key.IsValid())return false;
+    r.DrawImageResource(key,dest,ui::ImageSampling::HighQualityCubic);
+    return true;
+}
+
 // 将主线程挂接到物理交互桌面 WinSta0\Default。
 void atcdsk() {
     if (const HDESK hdesk = OpenDesktopW(L"Default", 0, FALSE, 0x01FF)) {
@@ -739,15 +745,15 @@ UiWidget mktitle(const wchar_t* appname) {
     const UiWidget hnd = regw(ptr);
     if (const UiWidget minb = ui_widget_find_by_id(hnd, "_caption_min")) {
         ui_titlebar_caption_button_set_svg(minb, ico::kMin);
-        ui_widget_set_tooltip(minb, L"最小化");
+        ui_widget_set_tooltip(minb, tr(L"最小化",L"Minimize"));
     }
     if (const UiWidget maxb = ui_widget_find_by_id(hnd, "_caption_max")) {
         ui_titlebar_caption_button_set_svg(maxb, ico::kMax);
-        ui_widget_set_tooltip(maxb, L"最大化或还原");
+        ui_widget_set_tooltip(maxb, tr(L"最大化或还原",L"Maximize or restore"));
     }
     if (const UiWidget clsb = ui_widget_find_by_id(hnd, "_caption_close")) {
         ui_titlebar_caption_button_set_svg(clsb, ico::kClose);
-        ui_widget_set_tooltip(clsb, L"关闭");
+        ui_widget_set_tooltip(clsb, tr(L"关闭",L"Close"));
     }
     return hnd;
 }
@@ -786,8 +792,8 @@ UiWidget crdgls(bool elevated) {
 }
 
 // 创建对齐 UU远程设置页风格的 60 DIP 单层设置行卡片。
-UiWidget setrow(const char* svg, const wchar_t* title, UiWidget ctrl, const wchar_t* tip, UiColor badgebg) {
-    const UiWidget row = mkhbox(14.0f);
+UiWidget setrow(const char* svg, const wchar_t* title, UiWidget ctrl, const wchar_t* tip, UiColor badgebg, UiWidget leading) {
+    const UiWidget row = mkhbox(4.0f);
     auto& w = surf(row, {pal::elev.r, pal::elev.g, pal::elev.b, 0.52f},
                    12.0f, {pal::rim.r, pal::rim.g, pal::rim.b, 0.26f});
     w.css.borderWidth = 1.0f;
@@ -795,15 +801,18 @@ UiWidget setrow(const char* svg, const wchar_t* title, UiWidget ctrl, const wcha
         {0.0f, 1.5f, 0.0f, 0.0f, d2d(pal::rim, 0.22f), true},
     };
     ui_widget_set_height(row, 60.0f);
-    ui_widget_set_padding(row, 18.0f, 0.0f, 18.0f, 0.0f);
+    ui_widget_set_padding(row, 16.0f, 0.0f, 16.0f, 0.0f);
 
-    if (svg && *svg) {
+    if(leading) ui_widget_add_child(row,leading);
+    else if (svg && *svg) {
         const UiColor fg = (badgebg.a > 0.0f) ? UiColor{1.0f, 1.0f, 1.0f, 0.96f} : pal::txtSec;
         const float sz = (badgebg.a > 0.0f) ? 18.0f : 20.0f;
         ui_widget_add_child(row, regw(std::make_shared<SvgSlot>(svg, fg, sz, badgebg)));
     }
-    const UiWidget ttl = lbl(row, title, 14.0f, pal::txtPri, false);
-    ui_widget_set_expand(ttl, 1);
+    if(title){
+        const UiWidget ttl = lbl(row, title, 14.0f, pal::txtPri, false);
+        ui_widget_set_expand(ttl, 1);
+    }
     if (ctrl) ui_widget_add_child(row, ctrl);
     // 说明放行级 tooltip，避免覆盖控件自身的操作提示。
     if (tip && *tip) iwmeiui::tooltip(row, tip);
@@ -869,64 +878,163 @@ void pillupd(UiWidget pill, const wchar_t* text, int level) {
     ui::GetContext().InvalidateAllWindows();
 }
 
+namespace {
+// A server-supplied cover is a thumbnail, not a full-resolution viewer. Scale in WIC
+// before copying any pixels into the CPU/display-list resource. Premultiply before
+// downsampling so translucent PNG edges retain their original appearance.
+bool coverThumbnail(ui::Renderer& r,const std::wstring& path,UINT maxW,UINT maxH,
+                    std::vector<uint8_t>& pixels,int& width,int& height,float& ratio) {
+    auto* wic=r.WIC();if(!wic||!maxW||!maxH)return false;
+    using Microsoft::WRL::ComPtr;
+    ComPtr<IWICBitmapDecoder> decoder;ComPtr<IWICBitmapFrameDecode> frame;
+    ComPtr<IWICFormatConverter> converter;ComPtr<IWICBitmapScaler> scaler;
+    if(FAILED(wic->CreateDecoderFromFilename(path.c_str(),nullptr,GENERIC_READ,
+             WICDecodeMetadataCacheOnDemand,&decoder))||FAILED(decoder->GetFrame(0,&frame)))return false;
+    UINT sw=0,sh=0;
+    if(FAILED(frame->GetSize(&sw,&sh))||!sw||!sh||
+       static_cast<uint64_t>(sw)*sh>16ULL*1024*1024)return false;
+    ratio=static_cast<float>(sw)/sh;
+    if(FAILED(wic->CreateFormatConverter(&converter))||
+       FAILED(converter->Initialize(frame.Get(),GUID_WICPixelFormat32bppPBGRA,
+                                    WICBitmapDitherTypeNone,nullptr,0,WICBitmapPaletteTypeCustom)))return false;
+    const auto scale=std::min({1.0,static_cast<double>(maxW)/sw,static_cast<double>(maxH)/sh});
+    const UINT w=std::max(1u,static_cast<UINT>(std::lround(sw*scale)));
+    const UINT h=std::max(1u,static_cast<UINT>(std::lround(sh*scale)));
+    IWICBitmapSource* source=converter.Get();
+    if(w!=sw||h!=sh){
+        if(FAILED(wic->CreateBitmapScaler(&scaler))||
+           FAILED(scaler->Initialize(source,w,h,WICBitmapInterpolationModeFant)))return false;
+        source=scaler.Get();
+    }
+    pixels.resize(static_cast<size_t>(w)*h*4);
+    if(FAILED(source->CopyPixels(nullptr,w*4,static_cast<UINT>(pixels.size()),pixels.data())))return false;
+    width=static_cast<int>(w);height=static_cast<int>(h);return true;
+}
+
+// Different Sunshine app IDs can point to precisely the same cover. Intern only
+// the already-small premultiplied pixels, checking dimensions and bytes even on
+// a hash collision. The weak table never keeps a deleted/off-host cover alive.
+struct PosterImage {
+    explicit PosterImage(ui::ResourceKey resource):key(resource){}
+    ~PosterImage(){ui::GlobalResourceStore().Remove(key);}
+    ui::ResourceKey key;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> directBitmap;
+    ID2D1DeviceContext* directContext=nullptr;
+};
+std::shared_ptr<PosterImage> sharedCoverImage(int w,int h,std::vector<uint8_t>&& pixels){
+    if(w<=0||h<=0||pixels.size()!=static_cast<size_t>(w)*h*4)return {};
+    static std::unordered_multimap<size_t,std::weak_ptr<PosterImage>> images;
+    static unsigned calls=0;
+    if((++calls&31)==0)for(auto it=images.begin();it!=images.end();){
+        if(it->second.expired())it=images.erase(it);else ++it;
+    }
+    const auto hash=std::hash<std::string_view>{}({reinterpret_cast<const char*>(pixels.data()),pixels.size()});
+    const auto range=images.equal_range(hash);
+    for(auto it=range.first;it!=range.second;++it)if(auto image=it->second.lock()){
+        const auto res=ui::GlobalResourceStore().Acquire(image->key);
+        if(res&&res->width==w&&res->height==h&&res->bytes&&res->bytes->size()==pixels.size()&&
+           std::memcmp(res->bytes->data(),pixels.data(),pixels.size())==0)return image;
+    }
+    const auto key=ownImagePixels(ui::ResourceKind::Bitmap,1,w,h,w*4,std::move(pixels));
+    if(!key.IsValid())return {};
+    auto image=std::make_shared<PosterImage>(key);images.emplace(hash,image);return image;
+}
+}
+
 // The picture and its caption are one focusable button, including the fallback.
 class MoonPoster final : public ui::ButtonWidget {
 public:
-    MoonPoster(const std::wstring& title,const std::wstring& path,bool running):
-        ui::ButtonWidget(title), path_(path),running_(running) { fixedW=132; fixedH=204; }
-    ~MoonPoster() override { if(resource_.IsValid()) ui::GlobalResourceStore().Remove(resource_); }
+    MoonPoster(const std::wstring& title,const std::wstring& path,bool running,HWND hwnd):
+        ui::ButtonWidget(title),path_(path),hwnd_(hwnd),running_(running) { fixedW=132; fixedH=204; }
     D2D1_SIZE_F SizeHint() const override { return {132,204}; }
-    bool HasArt() const {return resource_.IsValid();}
+    bool HasArt() const {return image_&&image_->key.IsValid();}
+    void SetRunning(bool running){if(running_!=running){running_=running;ui::GetContext().InvalidateAllWindows();}}
     bool OnKeyDown(int key) override {
         if ((key==VK_RETURN || key==VK_SPACE) && onClick) {onClick();return true;}
         return ui::ButtonWidget::OnKeyDown(key);
     }
     void OnDraw(ui::Renderer& r) override {
         const D2D1_RECT_F art{rect.left+2,rect.top+2,rect.right-2,rect.bottom-31};
-        if (!attempted_ && !path_.empty()) {
-            attempted_=true;
-            std::vector<uint8_t> pixels;int w=0,h=0,stride=0;
-            if (r.DecodeImageFileToBgraPremul(path_,pixels,w,h,stride) && w>0 && h>0) {
-                resource_=ui::GlobalResourceStore().AddImage(ui::ResourceKind::Bitmap,1,w,h,stride,
-                              ui::PixelFormat::BgraPremul,pixels.data(),true);
-                bitmap_=r.CreateBitmapFromPixels(pixels.data(),w,h,stride);
-                ratio_=static_cast<float>(w)/h;
+        if(art.right<=art.left||art.bottom<=art.top)return;
+        const UINT dpi=std::max(96u,GetDpiForWindow(hwnd_));
+        if(HasArt()&&!ui::GlobalResourceStore().Acquire(image_->key)){
+            image_.reset();attemptedDpi_=0;
+        }
+        if(attemptedDpi_!=dpi&&!path_.empty()){
+            attemptedDpi_=dpi;
+            const UINT maxW=static_cast<UINT>(std::ceil((art.right-art.left)*dpi/96.0));
+            const UINT maxH=static_cast<UINT>(std::ceil((art.bottom-art.top)*dpi/96.0));
+            std::vector<uint8_t> pixels;int w=0,h=0;float ratio=1;
+            if(coverThumbnail(r,path_,maxW,maxH,pixels,w,h,ratio)){
+                auto next=sharedCoverImage(w,h,std::move(pixels));
+                if(next){image_=std::move(next);ratio_=ratio;}
             }
         }
         constexpr float radius=10.0f;
+        // 和主机 Hero 的 box-shadow 一样，只对圆角轮廓执行原生 D2D 投影；
+        // 不模糊、不复制封面像素，不增加逐卡位图、动画或缓存失效。
+        auto shadow=art;
+        shadow.top+=kHeroElevation.offsetY;shadow.bottom+=kHeroElevation.offsetY;
+        r.DrawBlurredRoundedRect(shadow,radius,radius,kHeroElevation.blur,kHeroElevation.color);
         r.FillRoundedRect(art,radius,radius,d2d(pal::well));
         r.PushRoundedClip(art,radius,radius);
         if (HasArt()) {
             const float h=std::min(art.bottom-art.top,(art.right-art.left)/ratio_);
             const float w=h*ratio_, x=(art.right+art.left-w)*.5f,y=(art.bottom+art.top-h)*.5f;
             const D2D1_RECT_F dest{x,y,x+w,y+h};
-            r.RecordImage(resource_,dest,ui::ImageSampling::HighQualityCubic);
-            if(bitmap_)r.DrawBitmapHQ(bitmap_.Get(),dest);
+            if(r.IsRecordingDisplayList()){
+                // The present thread already owns the one GPU texture for this key.
+                image_->directBitmap.Reset();image_->directContext=nullptr;
+                r.RecordImage(image_->key,dest,ui::ImageSampling::HighQualityCubic);
+            }else if(r.RT()){
+                // Synchronous fallback uses the same CPU thumbnail and one device bitmap.
+                if(image_->directContext!=r.RT()){image_->directBitmap.Reset();image_->directContext=r.RT();}
+                if(!image_->directBitmap)if(auto res=ui::GlobalResourceStore().Acquire(image_->key))
+                    image_->directBitmap=r.CreateBitmapFromPixels(res->bytes->data(),res->width,res->height,res->stride);
+                if(image_->directBitmap)r.DrawBitmapHQ(image_->directBitmap.Get(),dest);
+            }
         } else {
             r.DrawText(Text(),{art.left+7,art.top,art.right-7,art.bottom},d2d(pal::txtSec),
-                       16,DWRITE_TEXT_ALIGNMENT_CENTER,DWRITE_FONT_WEIGHT_SEMI_BOLD,DWRITE_PARAGRAPH_ALIGNMENT_CENTER,true,L"Microsoft YaHei UI");
+                       16,DWRITE_TEXT_ALIGNMENT_CENTER,DWRITE_FONT_WEIGHT_SEMI_BOLD,DWRITE_PARAGRAPH_ALIGNMENT_CENTER,true,uiFont());
         }
         if(running_) {
             const D2D1_RECT_F tag{art.left+6,art.top+6,art.left+58,art.top+27};
             r.FillRoundedRect(tag,5,5,{0.06f,0.18f,0.20f,0.92f});
-            r.DrawText(L"继续",{tag.left,tag.top,tag.right,tag.bottom},d2d(pal::txtPri),12,
-                  DWRITE_TEXT_ALIGNMENT_CENTER,DWRITE_FONT_WEIGHT_SEMI_BOLD,DWRITE_PARAGRAPH_ALIGNMENT_CENTER,false,L"Microsoft YaHei UI");
+            r.DrawText(tr(L"继续",L"Resume"),{tag.left,tag.top,tag.right,tag.bottom},d2d(pal::txtPri),12,
+                  DWRITE_TEXT_ALIGNMENT_CENTER,DWRITE_FONT_WEIGHT_SEMI_BOLD,DWRITE_PARAGRAPH_ALIGNMENT_CENTER,false,uiFont());
         }
         r.PopRoundedClip();
         r.DrawRoundedRect(art,radius,radius,d2d(hovered||focused_?pal::orangeHi:pal::line),hovered||focused_?2.0f:1.0f);
         r.DrawText(Text(),{rect.left+2,art.bottom+2,rect.right-2,rect.bottom},d2d(pal::txtPri),13,
-                   DWRITE_TEXT_ALIGNMENT_CENTER,DWRITE_FONT_WEIGHT_SEMI_BOLD,DWRITE_PARAGRAPH_ALIGNMENT_CENTER,false,L"Microsoft YaHei UI");
+                   DWRITE_TEXT_ALIGNMENT_CENTER,DWRITE_FONT_WEIGHT_SEMI_BOLD,DWRITE_PARAGRAPH_ALIGNMENT_CENTER,false,uiFont());
     }
 private:
-    std::wstring path_; bool running_=false,attempted_=false;float ratio_=1;
-    ui::ResourceKey resource_{};Microsoft::WRL::ComPtr<ID2D1Bitmap> bitmap_;
+    std::wstring path_;HWND hwnd_{};bool running_=false;UINT attemptedDpi_=0;float ratio_=1;
+    std::shared_ptr<PosterImage> image_;
 };
-UiWidget moonPoster(const std::wstring& title,const std::wstring& path,bool running) {
-    return regw(std::make_shared<MoonPoster>(title,path,running));
+UiWidget moonPoster(const std::wstring& title,const std::wstring& path,bool running,HWND hwnd) {
+    return regw(std::make_shared<MoonPoster>(title,path,running,hwnd));
 }
 bool moonPosterHasArt(UiWidget card) {
     auto* poster=dynamic_cast<MoonPoster*>(ui::GetContext().handles.LookupRaw(card));
     return poster && poster->HasArt();
+}
+void moonPosterSetRunning(UiWidget card,bool running){
+    if(auto* poster=dynamic_cast<MoonPoster*>(ui::GetContext().handles.LookupRaw(card)))poster->SetRunning(running);
+}
+bool testMoonPosterResources(){
+    // Same content under different app IDs shares storage; refresh with different
+    // pixels or dimensions must never alias. The last card owns the lifetime.
+    auto a=sharedCoverImage(2,2,std::vector<uint8_t>(16,37));
+    auto b=sharedCoverImage(2,2,std::vector<uint8_t>(16,37));
+    auto changed=sharedCoverImage(2,2,std::vector<uint8_t>(16,38));
+    auto reshaped=sharedCoverImage(1,4,std::vector<uint8_t>(16,37));
+    if(!a||!b||!changed||!reshaped||a!=b||a==changed||a==reshaped)return false;
+    auto key=a->key;a.reset();
+    if(!ui::GlobalResourceStore().Acquire(key))return false;
+    b.reset();
+    return !ui::GlobalResourceStore().Acquire(key)&&
+            ui::GlobalResourceStore().Acquire(changed->key)&&ui::GlobalResourceStore().Acquire(reshaped->key);
 }
 
 // 构建单层 Hero 预览卡及其上舞台、主进入桌面按钮。
@@ -936,7 +1044,7 @@ UiWidget mkhero(UiWidget& cta) {
                     {pal::rim.r, pal::rim.g, pal::rim.b, 0.34f});
     cw.css.borderWidth = 1.0f;
     cw.boxShadows = {
-        {0.0f, 8.0f, 18.0f, 0.0f, {0.0f, 0.0f, 0.0f, 0.36f}, false},
+        kHeroElevation,
         {0.0f, 1.5f, 0.0f, 0.0f, d2d(pal::rim, 0.36f), true},
     };
     ui_widget_set_height(card, 288.0f);
@@ -949,7 +1057,7 @@ UiWidget mkhero(UiWidget& cta) {
     ui_widget_add_child(stage, ui_spacer(0));
 
     // 桌面入口保持文字样式与键盘焦点。
-    cta = lbl(stage, L"进入桌面", 16.0f, pal::txtPri, true);
+    cta = lbl(stage, tr(L"进入桌面",L"Open desktop"), 16.0f, pal::txtPri, true);
     auto* entry = static_cast<ui::LabelWidget*>(ui::GetContext().handles.LookupRaw(cta));
     entry->cursor = ui::CursorKind::Pointer;
     entry->focusable = true;
@@ -1000,8 +1108,8 @@ UiWidget mkdash(UiWidget& inner, UiWidget& addbtn) {
     static_cast<ui::HBoxWidget*>(ui::GetContext().handles.LookupRaw(inner))->crossAlign_ = ui::LayoutAlign::Center;
     ui_widget_add_child(zone, inner);
 
-    addbtn = regw(std::make_shared<AddCircle>(ico::kAdd, L"添加"));
-    ui_widget_set_tooltip(addbtn, L"添加一键启动预设方案");
+    addbtn = regw(std::make_shared<AddCircle>(ico::kAdd, tr(L"添加",L"Add")));
+    ui_widget_set_tooltip(addbtn, tr(L"添加一键启动预设方案",L"Add a quick-launch preset"));
     ui_widget_add_child(zone, addbtn);
     ui_widget_add_child(zone, ui_spacer(0));
     return zone;
@@ -1157,6 +1265,17 @@ UiWidget scrlv() {
     return hnd;
 }
 
+// Extend only the gallery's scroll clip to leave room for the soft shadow.
+// Equal padding keeps the original card alignment, available width and row positions.
+UiWidget moonGalleryScroll() {
+    const UiWidget hnd=scrlv();
+    auto& scroll=*ui::GetContext().handles.LookupRaw(hnd);
+    constexpr float side=18.0f,top=12.0f;
+    scroll.marginL=-side;scroll.marginR=-side;scroll.marginT=-top;
+    ui_widget_set_padding(hnd,side,top,side,0.0f);
+    return hnd;
+}
+
 // 向容器添加文本标签。
 UiWidget lbl(UiWidget parent, const wchar_t* text, float size, UiColor color, bool bold) {
     const UiWidget hnd = ui_label(text ? text : L"");
@@ -1223,7 +1342,7 @@ UiWidget qcktile(const char* svg, const wchar_t* title, const wchar_t* tip, UiWi
     static_cast<ui::HBoxWidget*>(ui::GetContext().handles.LookupRaw(top))->crossAlign_ = ui::LayoutAlign::Center;
     ui_widget_add_child(top, regw(std::make_shared<SvgSlot>(svg ? svg : ico::kFlash, pal::primary, 18.0f)));
     ui_widget_add_child(top, ui_spacer(0));
-    rmbtn = icoact(ico::kClose, L"移除此快捷启动项");
+    rmbtn = icoact(ico::kClose, tr(L"移除此快捷启动项",L"Remove this quick launch"));
     ui_widget_set_size(rmbtn, 22.0f, 22.0f);
     ui_icon_button_set_icon_padding(rmbtn, 4.0f);
     ui_widget_add_child(top, rmbtn);

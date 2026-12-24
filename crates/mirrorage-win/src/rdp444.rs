@@ -61,11 +61,21 @@ impl Mixer {
             )?;
         }
         Ok(Self {
-            vertex: vs.ok_or_else(|| gpu_err("RDP vertex shader missing"))?,
+            vertex: vs.ok_or_else(|| {
+                gpu_err(mirrorage_core::locale::tr(
+                    "缺少 RDP 顶点着色器",
+                    "RDP vertex shader missing",
+                ))
+            })?,
             main: pixel(dev, include_bytes!(concat!(env!("OUT_DIR"), "/main.cso")))?,
             aux_v1: pixel(dev, include_bytes!(concat!(env!("OUT_DIR"), "/aux-v1.cso")))?,
             aux_v2: pixel(dev, include_bytes!(concat!(env!("OUT_DIR"), "/aux-v2.cso")))?,
-            scissor: scissor.ok_or_else(|| gpu_err("RDP scissor state missing"))?,
+            scissor: scissor.ok_or_else(|| {
+                gpu_err(mirrorage_core::locale::tr(
+                    "缺少 RDP 裁剪状态",
+                    "RDP scissor state missing",
+                ))
+            })?,
             planes: None,
         })
     }
@@ -89,30 +99,40 @@ impl RdpGpu {
         if base.is_none() && matches!(view, AvcView::Main) {
             *base = Some(AvcBase::new(&self.dev, &self.context, rgb)?);
         }
-        let base = base
-            .as_ref()
-            .ok_or_else(|| gpu_err("RDP auxiliary view before main view"))?;
+        let base = base.as_ref().ok_or_else(|| {
+            gpu_err(mirrorage_core::locale::tr(
+                "RDP 辅助视图早于主视图",
+                "RDP auxiliary view before main view",
+            ))
+        })?;
         if !regions
             .iter()
             .all(|r| r.fits(base.dims.0.min(size.0), base.dims.1.min(size.1)))
         {
-            return Err(gpu_err("RDP AVC444 region outside video surface"));
+            return Err(gpu_err(mirrorage_core::locale::tr(
+                "RDP AVC444 区域超出视频表面",
+                "RDP AVC444 region outside video surface",
+            )));
         }
 
         if self.mix444.is_none() {
             self.mix444 = Some(Mixer::new(&self.dev)?);
         }
-        let mixer = self
-            .mix444
-            .as_mut()
-            .ok_or_else(|| gpu_err("RDP AVC444 pipeline missing"))?;
+        let mixer = self.mix444.as_mut().ok_or_else(|| {
+            gpu_err(mirrorage_core::locale::tr(
+                "缺少 RDP AVC444 管线",
+                "RDP AVC444 pipeline missing",
+            ))
+        })?;
         if mixer.planes.as_ref().is_none_or(|p| p.size != size) {
             mixer.planes = Some(Planes::new(&self.dev, size)?);
         }
-        let planes = mixer
-            .planes
-            .as_ref()
-            .ok_or_else(|| gpu_err("RDP NV12 plane views missing"))?;
+        let planes = mixer.planes.as_ref().ok_or_else(|| {
+            gpu_err(mirrorage_core::locale::tr(
+                "缺少 RDP NV12 平面视图",
+                "RDP NV12 plane views missing",
+            ))
+        })?;
 
         let (shader, target, source) = match view {
             AvcView::Main => (&mixer.main, Some(base.main.clone()), None),
@@ -178,7 +198,12 @@ impl AvcBase {
         desc.BindFlags = (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE).0 as u32;
         let mut tex = None;
         unsafe { dev.CreateTexture2D(&desc, None, Some(&mut tex))? };
-        let tex = tex.ok_or_else(|| gpu_err("RDP AVC444 main texture missing"))?;
+        let tex = tex.ok_or_else(|| {
+            gpu_err(mirrorage_core::locale::tr(
+                "缺少 RDP AVC444 主纹理",
+                "RDP AVC444 main texture missing",
+            ))
+        })?;
         let main = rtv(dev, &tex)?;
         let mut source = None;
         unsafe {
@@ -189,7 +214,12 @@ impl AvcBase {
             dims: (desc.Width, desc.Height),
             main,
             rgb: rtv(dev, rgb)?,
-            source: source.ok_or_else(|| gpu_err("RDP AVC444 main view missing"))?,
+            source: source.ok_or_else(|| {
+                gpu_err(mirrorage_core::locale::tr(
+                    "缺少 RDP AVC444 主视图",
+                    "RDP AVC444 main view missing",
+                ))
+            })?,
         })
     }
 }
@@ -218,7 +248,12 @@ impl Planes {
                 Some(&mut tex),
             )?;
         }
-        let texture = tex.ok_or_else(|| gpu_err("RDP sample texture missing"))?;
+        let texture = tex.ok_or_else(|| {
+            gpu_err(mirrorage_core::locale::tr(
+                "缺少 RDP 样本纹理",
+                "RDP sample texture missing",
+            ))
+        })?;
         let dev: ID3D11Device3 = dev.cast()?;
         let luma = plane(&dev, &texture, DXGI_FORMAT_R8_UNORM, 0)?;
         let chroma = plane(&dev, &texture, DXGI_FORMAT_R8G8_UNORM, 1)?;
@@ -257,7 +292,12 @@ fn plane(
         )?;
     }
     Ok(view
-        .ok_or_else(|| gpu_err("RDP NV12 shader resource view missing"))?
+        .ok_or_else(|| {
+            gpu_err(mirrorage_core::locale::tr(
+                "缺少 RDP NV12 着色器资源视图",
+                "RDP NV12 shader resource view missing",
+            ))
+        })?
         .cast()?)
 }
 
@@ -265,12 +305,22 @@ fn plane(
 fn rtv(dev: &ID3D11Device, texture: &Texture) -> Result<ID3D11RenderTargetView> {
     let mut view = None;
     unsafe { dev.CreateRenderTargetView(texture, None, Some(&mut view))? };
-    view.ok_or_else(|| gpu_err("RDP render target view missing"))
+    view.ok_or_else(|| {
+        gpu_err(mirrorage_core::locale::tr(
+            "缺少 RDP 渲染目标视图",
+            "RDP render target view missing",
+        ))
+    })
 }
 
 /// 从预编译字节码创建像素着色器。
 fn pixel(dev: &ID3D11Device, bytes: &[u8]) -> Result<ID3D11PixelShader> {
     let mut pixel = None;
     unsafe { dev.CreatePixelShader(bytes, None, Some(&mut pixel))? };
-    pixel.ok_or_else(|| gpu_err("RDP pixel shader missing"))
+    pixel.ok_or_else(|| {
+        gpu_err(mirrorage_core::locale::tr(
+            "缺少 RDP 像素着色器",
+            "RDP pixel shader missing",
+        ))
+    })
 }

@@ -1,0 +1,139 @@
+Mirrorage Terms of Service
+
+Last Updated: December 24, 2026
+
+Attribution and License
+-----------------------
+
+This Terms of Service is adapted from Automattic's Terms of Service:
+https://github.com/Automattic/legalmattic/tree/79db26dbedd0d7fc61f55b0f730f9f06898fbc65
+Copyright Automattic, licensed under Creative Commons Attribution-ShareAlike 4.0 International:
+https://creativecommons.org/licenses/by-sa/4.0/
+Changes: We replaced Automattic's website, account, payment, Woo, and WordPress-specific provisions with terms for Mirrorage, a local Windows remote desktop client; removed provisions not applicable to this software; and added project, open-source, and contact information. This adapted document is distributed under the same CC BY-SA 4.0 license.
+
+These Terms of Service ("Terms") describe the commitments and the rights and responsibilities between you and iwmei team ("iwmei", "we", "us", or "our") when you use Mirrorage and MirrorageWin (the "Software"). Please read them carefully and contact us at realyourpapa@gmail.com if you have any questions. If you do not agree to these Terms, do not use the Software.
+
+1. Who's Who
+
+"You" means any individual or entity using the Software. If you use the Software on behalf of another person or entity, you represent and warrant that you are authorized to accept these Terms on that person's or entity's behalf, and that if you or that person or entity violates these Terms, you and that person or entity agree to be responsible to us.
+
+The Software is provided by iwmei team, the operator of Mirrorage. You can reach us at realyourpapa@gmail.com.
+
+2. Your Use of the Software and Your Account
+
+The Software is a local Windows x64 desktop client for connecting to remote desktop hosts that you configure, including Windows Remote Desktop (RDP), macOS Screen Sharing (AppleVNC), and Sunshine-compatible streaming servers.
+
+The Software does not require a user account and we do not operate an account system or cloud service for it. You are solely responsible and liable for your use of the Software, all activity conducted through your device, host profiles, and saved credentials, and for using the Software securely. You are responsible for maintaining the security of your device, network, passwords, and any connected hosts, including keeping your password secure and your devices, Software, and operating system up to date.
+
+You may connect only to remote hosts and devices that you own, manage, or are authorized to access. Do not share or misuse access credentials, and do not use the Software to access any system or data without authorization. Notify us immediately at realyourpapa@gmail.com if you become aware of any unauthorized use of credentials associated with the Software or any other breach of security.
+
+If you would like to learn about how we handle information, please refer to our Privacy Policy.
+
+3. Minimum Age Requirements
+
+The Software is not directed to children. You are not allowed to access or use the Software if you are under the age of 13 (or 16 in Europe). If you use the Software, you represent that you are at least 13 (or 16 in Europe). You may use the Software only if you can legally form a binding contract with us. If you are under 18 years of age (or the legal age of majority where you live), you may only use the Software under the supervision of a parent or legal guardian who agrees to these Terms.
+
+4. Responsibility of Users and Third-Party Content
+
+We have not reviewed, and cannot review, all content, software, services, or materials made available through remote hosts, third-party servers, or third-party services that you access using the Software ("Third-Party Content"). We are not responsible for any Third-Party Content or any use or effects of it. In particular:
+
+- We do not control remote hosts, Sunshine servers, GitHub, or other third-party services.
+- A link to or from the Software or our repository does not represent or imply that we endorse any third-party service.
+- We do not endorse any Third-Party Content or represent that it is accurate, useful, or harmless. Third-Party Content may be offensive, contain technical inaccuracies, or infringe the privacy, publicity, intellectual property, or other rights of third parties.
+- You are fully responsible for the content you access, display, copy, transfer, or share through the Software, and for ensuring that your use complies with applicable laws and these Terms.
+- We are not responsible for any harm resulting from anyone's access to, use of, or downloading of Third-Party Content, or from third-party services. You are responsible for taking the necessary precautions to protect yourself and your computer systems from viruses, malware, and other harmful or destructive content.
+- If you access or purchase content, products, or services from a third party, that transaction is between you and that third party, and we have no responsibility or liability for it.
+
+5. Fees and Payment
+
+The Software is provided free of charge. We do not charge fees for the Software itself. If a third-party host, service, or network imposes charges, those charges are solely between you and that third party. Because the Software is free, no payment, billing, renewal, or refund terms apply.
+
+6. Feedback
+
+We welcome your comments, ideas, and feedback. When you share comments, ideas, or feedback with us, you agree that we are free to use them without any restriction or compensation to you. Any personal information you provide is handled as described in our Privacy Policy.
+
+7. General Representation and Warranty
+
+You represent and warrant that your use of the Software:
+
+- will be in strict accordance with these Terms;
+- will comply with all applicable laws and regulations, including laws regarding online conduct, privacy, data protection, remote access, and export control;
+- will not be for any unlawful purpose, to access systems without authorization, or in furtherance of illegal activities;
+- will not infringe or misappropriate the intellectual property rights of iwmei team or any third party;
+- will not interfere with, disrupt, or attack any service, host, or network that you are not authorized to access;
+- will not be used to create, distribute, or enable malware, spyware, adware, or other malicious programs or code; and
+- will not violate the terms of any remote host, Sunshine server, network, or third-party service you connect to.
+
+8. Specific Service Terms
+
+a. Remote Desktop Connections. The Software connects directly to hosts that you configure. We do not operate or control those hosts. The features available depend on the protocol and the remote host or server. Features such as clipboard synchronization, microphone transmission, local disk sharing, file transfer, and input control are enabled or disabled by you in the Software settings or host configuration. When you enable these features, the corresponding data is transmitted directly between your device and the host you selected. You are responsible for obtaining any consents and authorizations required for sharing files, clipboard data, audio, or other content with a remote host.
+
+b. Credentials and Certificates. You may choose to save host passwords in Windows Credential Manager and to trust host certificate fingerprints. You are responsible for reviewing host certificates and for managing saved credentials. You can delete saved credentials through Windows Credential Manager and remove trusted fingerprints through the Software or local data files.
+
+c. Open-Source Components. The Software includes open-source components that are licensed under their respective licenses, including the GNU Affero General Public License v3.0 (AGPL-3.0), the GNU General Public License, the MIT License, the Apache License 2.0, the GNU Lesser General Public License, and other licenses identified in the repository's LICENSE, NOTICE.md, and LICENSES directory. Your use of those components is governed by their respective licenses. Nothing in these Terms limits your rights under those licenses. If there is a conflict between these Terms and an applicable open-source license, that license governs the open-source component.
+
+d. Beta Services. We may make features available that are identified as beta, preview, or early access. Beta features are provided for testing and feedback, may contain errors, may be unavailable, and may be modified or discontinued at any time without notice. We have no obligation to continue a beta feature or make it generally available.
+
+9. Copyright Policy
+
+As we ask others to respect our intellectual property rights, we respect the intellectual property rights of others. If you believe that material available through the Software or our repository infringes your copyright, please contact us at realyourpapa@gmail.com with a description of the work and the alleged infringement so that we can review it.
+
+10. Intellectual Property
+
+These Terms do not transfer any iwmei team or third-party intellectual property to you, and all right, title, and interest in and to such property remains solely with its respective owner. "Mirrorage", "MirrorageWin", "iwmei", and associated graphics and logos are trademarks or service marks of iwmei team or its licensors. Other trademarks, service marks, graphics, and logos used in connection with the Software may be the trademarks of other third parties. Using the Software does not grant you any right or license to reproduce or use any third-party trademarks, except as permitted by applicable open-source licenses or with the owner's permission.
+
+The Software's original source code is licensed under AGPL-3.0 as stated in the repository LICENSE file. You retain all ownership rights in your own files, configurations, credentials, and data. We do not claim ownership of content stored on your device or on hosts you connect to.
+
+11. Third-Party Services
+
+While using the Software, you may enable, use, or access services, products, software, or applications provided by a third party ("Third-Party Services"), including remote hosts, Sunshine servers, GitHub pages, and third-party open-source components. If you use any Third-Party Services, you understand and agree that:
+
+- Third-Party Services are not vetted, endorsed, or controlled by us.
+- Any use of a Third-Party Service is at your own risk, and we are not responsible or liable to you or anyone else for Third-Party Services.
+- Third-Party Services are governed by their own terms and privacy policies, which you should carefully review before use.
+- Third-Party Services may not work appropriately with the Software, and we may not be able to provide support for issues caused by Third-Party Services.
+- If you have questions or concerns about a Third-Party Service, contact that third party directly.
+
+12. Changes
+
+We may modify these Terms from time to time, for example, to reflect changes to the Software or for legal, regulatory, or security reasons. If we do so, we will provide notice by posting the amended Terms in the Software or repository and updating the "Last Updated" date. Unless we state otherwise, the amended Terms will be effective when posted. By continuing to use the Software after we have notified you, you agree to be bound by the new Terms. You may object to any changes at any time by ceasing to use the Software.
+
+13. Termination
+
+We may suspend or terminate your access to the Software or any part of it if we believe, in our reasonable discretion, that you have violated these Terms, any applicable law, or the rights of others. You may stop using the Software at any time. Sections that by their nature should survive termination — including Intellectual Property, Disclaimers, Limitation of Liability, Indemnification, and Jurisdiction and Applicable Law — will survive.
+
+14. Disclaimers
+
+The Software is provided "as is" and "as available." To the maximum extent permitted by applicable law, iwmei team and its suppliers and licensors disclaim all warranties of any kind, express or implied, including the warranties of merchantability, fitness for a particular purpose, and non-infringement. Neither iwmei team nor its suppliers and licensors makes any warranty that the Software will be error-free, secure, or uninterrupted, that remote connections will work reliably, or that any data will not be lost or corrupted. You understand that you use the Software and access remote hosts at your own discretion and risk. Some jurisdictions do not allow the exclusion of implied warranties, so some of the above exclusions may not apply to you.
+
+15. Jurisdiction and Applicable Law
+
+These Terms and any access to or use of the Software are governed by the laws of the jurisdiction where the operator of Mirrorage is established, excluding conflict of law provisions and the application of the United Nations Convention of Contracts for the International Sale of Goods. The proper venue for any disputes arising out of or relating to these Terms or the Software will be the competent courts of that jurisdiction. Nothing in these Terms affects your rights as a consumer to rely on mandatory provisions of the laws of your country of residence.
+
+16. Limitation of Liability
+
+To the maximum extent permitted by applicable law, in no event will iwmei team, its suppliers, partners, or licensors be liable with respect to any subject matter of these Terms under any contract, negligence, strict liability, or other legal or equitable theory for: (i) any special, incidental, or consequential damages; (ii) the cost of procurement of substitute products or services; (iii) interruption of use or loss or corruption of data; or (iv) any amounts exceeding the fees paid by you to us under these Terms during the twelve (12) month period prior to the cause of action. We are not liable for any failure or delay due to matters beyond our reasonable control. The foregoing does not apply to the extent prohibited by applicable law.
+
+If you are a consumer in Europe and we cause you damage, we limit our liability to the maximum amount permissible in your country of residence, to foreseeable damages arising from a breach of material contractual obligations typical for this type of contract. This limitation does not apply to statutory liability that cannot be limited, liability for death or personal injury caused by our negligence, liability caused by our willful misconduct or gross negligence, or our responsibility for something we specifically promised to you. Where our liability is limited or excluded, those limitations and exclusions also apply to the personal liability of our employees, legal representatives, and agents.
+
+17. Indemnification
+
+To the extent permitted by applicable law, you agree to indemnify and hold harmless iwmei team, its contractors, and its licensors, and their respective directors, officers, employees, and agents from and against any and all losses, liabilities, demands, damages, costs, claims, and expenses, including attorneys' fees, arising out of or related to your use of the Software, your violation of these Terms or any agreement with a third-party service provider, applicable law, or content you access, transfer, or share through the Software.
+
+18. Export Control and Sanctions
+
+By using the Software, you represent and warrant that you (i) are not located or residing in any country or territory subject to comprehensive sanctions prohibiting your use of the Software; (ii) are not listed on any applicable list of prohibited or restricted parties; and (iii) shall not use the Software in any manner that would cause us to violate applicable export controls or sanctions. We reserve the right to restrict or terminate access if we determine that such access may violate applicable laws.
+
+19. Data Processing
+
+Our Privacy Policy describes how we handle information. Because the Software operates locally and we do not operate a server that processes personal data on your behalf, we do not enter into a separate data processing agreement for the Software. If you have questions, contact us at realyourpapa@gmail.com.
+
+20. Translation
+
+These Terms were prepared in English. We may translate these Terms into other languages. In the event of a conflict between a translated version of these Terms and the English version, the English version will control.
+
+21. Miscellaneous
+
+These Terms, together with our Privacy Policy and any other terms applicable to a specific feature, constitute the entire agreement between iwmei team and you concerning the Software. If any part of these Terms is unlawful, void, or unenforceable, that part is severable and does not affect the validity or enforceability of the rest. A waiver by either party of any term or condition or any breach in one instance will not waive that term or condition or any subsequent breach. We may assign our rights under these Terms without condition. You may only assign your rights under these Terms with our prior written consent.
+
+Contact: iwmei team — realyourpapa@gmail.com

@@ -238,20 +238,36 @@ impl<S: Read + Write> AppleClient<S> {
     ) -> Result<Self> {
         if outcome.info.dialect != Dialect::Apple {
             return Err(SessionError::Unsupported(
-                "服务器不是 Apple 扩展 RFB".into(),
+                mirrorage_core::locale::tr(
+                    "服务器不是 Apple 扩展 RFB",
+                    "Server is not Apple extended RFB",
+                )
+                .into(),
             ));
         }
         let wrap_key = outcome.auth.wrap_key.ok_or_else(|| {
-            SessionError::Unsupported("Apple 记录层需要带包装密钥的账号登录".into())
+            SessionError::Unsupported(
+                mirrorage_core::locale::tr(
+                    "Apple 记录层需要带包装密钥的账号登录",
+                    "Apple record layer requires account authentication with a wrapping key",
+                )
+                .into(),
+            )
         })?;
         if outcome.info.flags & SERVER_FLAG_SESSION_SELECT != 0 {
             select_session(&mut stream, &wrap_key, options)?;
         }
 
-        let width = u16::try_from(outcome.info.width)
-            .map_err(|_| SessionError::InvalidOptions("桌面宽度超过 u16".into()))?;
-        let height = u16::try_from(outcome.info.height)
-            .map_err(|_| SessionError::InvalidOptions("桌面高度超过 u16".into()))?;
+        let width = u16::try_from(outcome.info.width).map_err(|_| {
+            SessionError::InvalidOptions(
+                mirrorage_core::locale::tr("桌面宽度超过 u16", "Desktop width exceeds u16").into(),
+            )
+        })?;
+        let height = u16::try_from(outcome.info.height).map_err(|_| {
+            SessionError::InvalidOptions(
+                mirrorage_core::locale::tr("桌面高度超过 u16", "Desktop height exceeds u16").into(),
+            )
+        })?;
         let mut reader = BufReader::with_capacity(256 * 1024, stream);
         let mut decoder = FramebufferDecoder::new(outcome.info.width, outcome.info.height)?;
         let encodings = options.encodings_for(Dialect::Apple);
@@ -400,9 +416,11 @@ impl<S: Read + Write> AppleClient<S> {
     fn exec(&mut self, command: CoordCmd) -> Result<()> {
         match command {
             CoordCmd::Send(bytes) => self.write_raw(&bytes),
-            CoordCmd::Abort(reason) => {
-                Err(SessionError::Unsupported(format!("媒体流终止: {reason}")))
-            }
+            CoordCmd::Abort(reason) => Err(SessionError::Unsupported(mirrorage_core::loc!(
+                format,
+                "媒体流终止: {reason}",
+                "Media stream terminated: {reason}"
+            ))),
             CoordCmd::ReusePorts(_) | CoordCmd::Answer(_) => Ok(()),
         }
     }
@@ -498,10 +516,18 @@ impl<S: Read + Write> AppleClient<S> {
     /// 请求一次更新；尺寸变化时使用非增量刷新。
     fn request_update(&mut self, resized: bool) -> Result<()> {
         let (width, height) = self.decoder.framebuffer().size();
-        let width = u16::try_from(width)
-            .map_err(|_| SessionError::InvalidOptions("帧缓冲宽度超过 u16".into()))?;
-        let height = u16::try_from(height)
-            .map_err(|_| SessionError::InvalidOptions("帧缓冲高度超过 u16".into()))?;
+        let width = u16::try_from(width).map_err(|_| {
+            SessionError::InvalidOptions(
+                mirrorage_core::locale::tr("帧缓冲宽度超过 u16", "Framebuffer width exceeds u16")
+                    .into(),
+            )
+        })?;
+        let height = u16::try_from(height).map_err(|_| {
+            SessionError::InvalidOptions(
+                mirrorage_core::locale::tr("帧缓冲高度超过 u16", "Framebuffer height exceeds u16")
+                    .into(),
+            )
+        })?;
         self.write_message(ClientMessage::FramebufferUpdateRequest {
             incremental: !resized,
             x: 0,
@@ -525,13 +551,22 @@ fn select_session<S: Read + Write>(
     stream.read_exact(&mut header)?;
     let length = usize::from(u16::from_be_bytes([header[0], header[1]]));
     if length < 2 {
-        return Err(SessionError::Unsupported("会话选择提示长度非法".into()));
+        return Err(SessionError::Unsupported(
+            mirrorage_core::locale::tr(
+                "会话选择提示长度非法",
+                "Invalid session selection prompt length",
+            )
+            .into(),
+        ));
     }
     let mut prompt = header.to_vec();
     prompt.resize(4 + length - 2, 0);
     stream.read_exact(&mut prompt[4..])?;
     if prompt.len() < 13 {
-        return Err(SessionError::Unsupported("会话选择提示过短".into()));
+        return Err(SessionError::Unsupported(
+            mirrorage_core::locale::tr("会话选择提示过短", "Session selection prompt too short")
+                .into(),
+        ));
     }
     let flags = u32::from_be_bytes([prompt[4], prompt[5], prompt[6], prompt[7]]);
     let console_user = prompt[12..]
@@ -545,11 +580,21 @@ fn select_session<S: Read + Write>(
         SessionChoice::ShareConsole if share_available => SessionChoice::ShareConsole,
         SessionChoice::OwnSession if own_available => SessionChoice::OwnSession,
         SessionChoice::Cancel => {
-            return Err(SessionError::Unsupported("会话选择已取消".into()));
+            return Err(SessionError::Unsupported(
+                mirrorage_core::locale::tr("会话选择已取消", "Session selection cancelled").into(),
+            ));
         }
         _ if share_available => SessionChoice::ShareConsole,
         _ if own_available => SessionChoice::OwnSession,
-        _ => return Err(SessionError::Unsupported("服务器未提供可用会话".into())),
+        _ => {
+            return Err(SessionError::Unsupported(
+                mirrorage_core::locale::tr(
+                    "服务器未提供可用会话",
+                    "Server offered no usable session",
+                )
+                .into(),
+            ));
+        }
     };
     let name = options.client_name.as_bytes();
     let name_length = name.len().min(63);
@@ -585,33 +630,46 @@ fn select_session<S: Read + Write>(
     stream.read_exact(&mut result_header)?;
     let result_length = usize::from(u16::from_be_bytes(result_header));
     if result_length < 80 {
-        return Err(SessionError::Unsupported("会话选择结果过短".into()));
+        return Err(SessionError::Unsupported(
+            mirrorage_core::locale::tr("会话选择结果过短", "Session selection result too short")
+                .into(),
+        ));
     }
     let mut result = vec![0_u8; result_length];
     stream.read_exact(&mut result)?;
     match result[2] {
         0 => {
-            eprintln!(
+            mirrorage_core::loc!(
+                eprintln,
                 "会话选择: {} 控制台用户={console_user}",
+                "Session choice: {} console user={console_user}",
                 match choice {
-                    SessionChoice::ShareConsole => "分享控制台",
-                    SessionChoice::OwnSession => "独立会话",
-                    SessionChoice::Cancel => "取消",
+                    SessionChoice::ShareConsole =>
+                        mirrorage_core::locale::tr("分享控制台", "Share console"),
+                    SessionChoice::OwnSession =>
+                        mirrorage_core::locale::tr("独立会话", "Private session"),
+                    SessionChoice::Cancel => mirrorage_core::locale::tr("取消", "Cancel"),
                 }
             );
             Ok(())
         }
-        1 => Err(SessionError::Unsupported("会话选择被拒绝".into())),
-        status => Err(SessionError::Unsupported(format!(
-            "会话选择失败 ({status})"
+        1 => Err(SessionError::Unsupported(
+            mirrorage_core::locale::tr("会话选择被拒绝", "Session selection rejected").into(),
+        )),
+        status => Err(SessionError::Unsupported(mirrorage_core::loc!(
+            format,
+            "会话选择失败 ({status})",
+            "Session selection failed ({status})"
         ))),
     }
 }
 
 /// 低频输出显示器布局。
 fn log_display_layout(layout: &mirrorage_protocol::DisplayLayout) {
-    eprintln!(
+    mirrorage_core::loc!(
+        eprintln,
         "显示器布局: framebuffer={}x{} 当前={} ID={:?}",
+        "Display layout: framebuffer={}x{} current={} ID={:?}",
         layout.framebuffer_width,
         layout.framebuffer_height,
         layout.current,
@@ -644,7 +702,13 @@ fn decode_event(decoder: &mut FramebufferDecoder, stream: &mut impl Read) -> Res
                 });
             }
             if update.rekey.is_some() {
-                return Err(SessionError::Unsupported("会话中重钥尚未接入".into()));
+                return Err(SessionError::Unsupported(
+                    mirrorage_core::locale::tr(
+                        "会话中重钥尚未接入",
+                        "Session rekeying is unsupported",
+                    )
+                    .into(),
+                ));
             }
             Ok(SessionEvent::Framebuffer(update))
         }
@@ -705,7 +769,10 @@ impl<R: Read> Read for PlaintextReader<'_, R> {
                     Opened::BadMac => {
                         return Err(std::io::Error::new(
                             std::io::ErrorKind::InvalidData,
-                            "记录 MAC 校验失败",
+                            mirrorage_core::locale::tr(
+                                "记录 MAC 校验失败",
+                                "Record MAC verification failed",
+                            ),
                         ));
                     }
                 }

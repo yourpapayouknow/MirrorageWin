@@ -3,6 +3,11 @@
 1 ICON "app.ico"
 MACOS_WALLPAPER RCDATA "wallpaper-macos.jpg"
 WINDOWS_WALLPAPER RCDATA "wallpaper-windows.jpg"
+IWMEI_AVATAR RCDATA "iwmei-avatar.jpg"
+LEGAL_CN_TERMS RCDATA "legal/CN-terms.txt"
+LEGAL_CN_PRIVACY RCDATA "legal/CN-privacy.txt"
+LEGAL_INTL_TERMS RCDATA "legal/INTL-terms.txt"
+LEGAL_INTL_PRIVACY RCDATA "legal/INTL-privacy.txt"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION MIRRORAGE_VERSION_NUM

@@ -27,10 +27,10 @@ type CbcDec = Decryptor<Aes128>;
 #[derive(Debug, thiserror::Error)]
 pub enum RecordError {
     /// 重钥块长度非法。
-    #[error("记录密钥长度 {0}，期望 {REKEY_LEN}")]
+    #[error("{_mrg_l0}{0}{_mrg_l1}{REKEY_LEN}", _mrg_l0 = mirrorage_core::locale::tr("记录密钥长度 ", "Record key length "), _mrg_l1 = mirrorage_core::locale::tr("，期望 ", ", expected "))]
     InvalidRekeyLength(usize),
     /// 单条记录过长。
-    #[error("记录正文 {0} 字节超过 {MAX_BODY}")]
+    #[error("{_mrg_l0}{0}{_mrg_l1}{MAX_BODY}", _mrg_l0 = mirrorage_core::locale::tr("记录正文 ", "Record body "), _mrg_l1 = mirrorage_core::locale::tr(" 字节超过 ", " bytes exceeds "))]
     BodyTooLarge(usize),
 }
 
@@ -163,7 +163,11 @@ impl RecordOpener {
         if !(32..=MAX_RECORD).contains(&size) || !size.is_multiple_of(BLOCK) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("记录长度 {size} 非法"),
+                mirrorage_core::loc!(
+                    format,
+                    "记录长度 {size} 非法",
+                    "Invalid record length {size}"
+                ),
             ));
         }
         self.buffer.resize(size, 0);
@@ -193,7 +197,11 @@ impl RecordOpener {
         if body_length > plain.len() - 2 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("记录正文 {body_length} 字节越过记录边界"),
+                mirrorage_core::loc!(
+                    format,
+                    "记录正文 {body_length} 字节越过记录边界",
+                    "Record body {body_length} bytes exceeds record boundary"
+                ),
             ));
         }
         Ok(Opened::Message(&plain[2..2 + body_length]))

@@ -58,9 +58,16 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
     let mut preloaded_renderer = if options.bands > 1
         && let Some(dll) = dll
     {
-        let loader = Renderer::load(dll).context("检查多条带渲染 DLL")?;
+        let loader = Renderer::load(dll).context(mirrorage_core::locale::tr(
+            "检查多条带渲染 DLL",
+            "Check multi-band renderer DLL",
+        ))?;
         if !loader.has_bands() {
-            bail!("--bands 4 需要带多条带接口的渲染 DLL");
+            mirrorage_core::loc!(
+                bail,
+                "--bands 4 需要带多条带接口的渲染 DLL",
+                "--bands 4 requires a renderer DLL with multi-band support"
+            );
         }
         Some(loader)
     } else {
@@ -80,9 +87,13 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
             display.refresh_rate = f64::from(rate as u32);
         }
         if let Some(scale) = options.encode_scale {
-            println!(
+            mirrorage_core::loc!(
+                println,
                 "Mac 源画布请求: {}x{} 倍率={scale} 刷新率={}Hz",
-                display.width, display.height, display.refresh_rate
+                "Mac source canvas requested: {}x{} scale={scale} refresh={}Hz",
+                display.width,
+                display.height,
+                display.refresh_rate
             );
         }
     }
@@ -96,8 +107,14 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
     {
         Some(password) => password.to_string(),
         None => mirrorage_win::load_password(&host, options.port)
-            .context("读取已保存密码")?
-            .context("需要 --password 或已保存的密码；可用 --save-password 保存")?,
+            .context(mirrorage_core::locale::tr(
+                "读取已保存密码",
+                "Read saved password",
+            ))?
+            .context(mirrorage_core::locale::tr(
+                "需要 --password 或已保存的密码；可用 --save-password 保存",
+                "Use --password or a saved password; --save-password saves it",
+            ))?,
     };
     let stored_fingerprint = trust::load()
         .get(&host_key)
@@ -128,39 +145,56 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
     }
 
     println!("[阶段] 正在连接主机...");
-    let mut client = connect_with_trust(&session, trusted_fingerprint, trust::confirm)
-        .context("连接 Apple 屏幕共享")?;
+    let mut client = connect_with_trust(&session, trusted_fingerprint, trust::confirm).context(
+        mirrorage_core::locale::tr("连接 Apple 屏幕共享", "Connect to Apple Screen Sharing"),
+    )?;
     if options.download.is_some() && !*downloaded {
         let info = client.server_info();
         if !info.accepts(mirrorage_protocol::filecopy::MESSAGE_TYPE)
             || info.flags & SERVER_FLAG_OBSERVE_ONLY != 0
         {
-            bail!("远端会话未开放 Apple 文件下载");
+            mirrorage_core::loc!(
+                bail,
+                "远端会话未开放 Apple 文件下载",
+                "Remote session does not expose Apple file download"
+            );
         }
     }
     if options.save_password {
         match mirrorage_win::save_password(&host, options.port, &password) {
-            Ok(()) => println!("已保存服务器密码"),
-            Err(error) => eprintln!("保存服务器密码失败: {error}"),
+            Ok(()) => mirrorage_core::loc!(println, "已保存服务器密码", "Server password saved"),
+            Err(error) => mirrorage_core::loc!(
+                eprintln,
+                "保存服务器密码失败: {error}",
+                "Failed to save server password: {error}"
+            ),
         }
     }
     let auth = client.auth();
-    println!(
+    mirrorage_core::loc!(
+        println,
         "认证: {} 指纹={}",
+        "Authentication: {} fingerprint={}",
         client.server_info().security_type,
         auth.server_fingerprint
             .map(|fingerprint| mirrorage_protocol::fingerprint_hex(&fingerprint))
-            .unwrap_or_else(|| "无".into())
+            .unwrap_or_else(|| mirrorage_core::locale::tr("无", "None").into())
     );
     if options.trust_new
         && let Some(fingerprint) = auth.server_fingerprint
     {
         match trust::save(&session.host, session.port, &fingerprint) {
-            Ok(()) => println!(
+            Ok(()) => mirrorage_core::loc!(
+                println,
                 "已保存服务器指纹: {}",
+                "Server fingerprint saved: {}",
                 mirrorage_protocol::fingerprint_hex(&fingerprint)
             ),
-            Err(error) => eprintln!("保存服务器指纹失败: {error}"),
+            Err(error) => mirrorage_core::loc!(
+                eprintln,
+                "保存服务器指纹失败: {error}",
+                "Failed to save server fingerprint: {error}"
+            ),
         }
     }
     let local_ip = client.local_addr()?.ip();
@@ -183,7 +217,11 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
         && client.server_info().flags & SERVER_FLAG_OBSERVE_ONLY == 0;
 
     if options.apple_drop && !apple_drag {
-        bail!("远端会话未开放 Apple 原生拖放");
+        mirrorage_core::loc!(
+            bail,
+            "远端会话未开放 Apple 原生拖放",
+            "Remote session does not expose native Apple drag-and-drop"
+        );
     }
 
     let audio = if let Some(dll) = dll {
@@ -197,7 +235,11 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
         match opened {
             Ok(player) => Some(player),
             Err(error) => {
-                eprintln!("系统音频不可用: {error}");
+                mirrorage_core::loc!(
+                    eprintln,
+                    "系统音频不可用: {error}",
+                    "System audio unavailable: {error}"
+                );
                 None
             }
         }
@@ -226,23 +268,35 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
         video_mode: options.video_mode.to_protocol(),
         ..OfferOptions::default()
     };
-    let offer = Offer::new(offer_options.clone()).context("构建媒体 Offer")?;
+    let offer = Offer::new(offer_options.clone()).context(mirrorage_core::locale::tr(
+        "构建媒体 Offer",
+        "Build media offer",
+    ))?;
     let mut coord = MediaCoordinator::new(offer, client.server_info(), options.clipboard);
     if let Some(display) = session.display {
         coord
             .set_virtual_display(display)
-            .context("设置虚拟显示器")?;
+            .context(mirrorage_core::locale::tr(
+                "设置虚拟显示器",
+                "Set virtual display",
+            ))?;
     }
     let mut standard_mode = options.no_media;
     let media_session = if options.no_media {
-        println!("已跳过媒体流，使用标准画面");
+        mirrorage_core::loc!(
+            println,
+            "已跳过媒体流，使用标准画面",
+            "Media stream skipped; using standard framebuffer"
+        );
         None
     } else {
         println!("[阶段] 正在协商媒体流...");
         match client.start_media_stream(&mut coord) {
             Ok(session) => {
-                println!(
+                mirrorage_core::loc!(
+                    println,
                     "媒体协商: 端口 v={} a={} 画布={}x{} ssrc={:#x} 条带={}",
+                    "Media negotiated: ports v={} a={} canvas={}x{} ssrc={:#x} bands={}",
                     session.ports.video.port,
                     session.ports.audio.port,
                     session.answer.width,
@@ -254,12 +308,24 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
             }
             Err(error) => {
                 if coord.is_busy() {
-                    eprintln!("媒体协商等待接管: {error}");
+                    mirrorage_core::loc!(
+                        eprintln,
+                        "媒体协商等待接管: {error}",
+                        "Media negotiation awaiting control: {error}"
+                    );
                 } else {
-                    eprintln!("媒体协商失败: {error}；回退到标准画面");
+                    mirrorage_core::loc!(
+                        eprintln,
+                        "媒体协商失败: {error}；回退到标准画面",
+                        "Media negotiation failed: {error}; falling back to standard framebuffer"
+                    );
                 }
                 if let Err(error) = client.enable_frame_mirroring() {
-                    eprintln!("回退标准画面失败: {error}");
+                    mirrorage_core::loc!(
+                        eprintln,
+                        "回退标准画面失败: {error}",
+                        "Fallback to standard framebuffer failed: {error}"
+                    );
                 }
                 standard_mode = true;
                 None
@@ -292,13 +358,17 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
             let _ = window_sender.send(event);
         },
     )
-    .context("创建窗口")?;
+    .context(mirrorage_core::locale::tr("创建窗口", "Create window"))?;
     println!("[阶段] 桌面窗口已就绪");
     let mut perf_hud = if options.perf_overlay {
         match PerfHud::create(window.hwnd()) {
             Ok(hud) => Some(hud),
             Err(error) => {
-                eprintln!("创建性能叠加层失败: {error}");
+                mirrorage_core::loc!(
+                    eprintln,
+                    "创建性能叠加层失败: {error}",
+                    "Failed to create performance overlay: {error}"
+                );
                 None
             }
         }
@@ -319,7 +389,11 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                             }
                         }
                     }
-                    Err(error) => eprintln!("加载主题光标失败: {error}"),
+                    Err(error) => mirrorage_core::loc!(
+                        eprintln,
+                        "加载主题光标失败: {error}",
+                        "Failed to load theme cursor: {error}"
+                    ),
                 }
             } else {
                 theme_cursors = default_cursors::build_default_cursors(window.dpi_scale());
@@ -345,12 +419,18 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                 Some(Arc::clone(&wake)),
                 audio.as_ref().map(AudioPlayer::sndr),
             )
-            .context("启动 UDP 媒体流")?,
+            .context(mirrorage_core::locale::tr(
+                "启动 UDP 媒体流",
+                "Start UDP media stream",
+            ))?,
         ),
         None => None,
     };
 
-    let (mut control_reader, mut writer) = client.split().context("拆分控制通道")?;
+    let (mut control_reader, mut writer) = client.split().context(mirrorage_core::locale::tr(
+        "拆分控制通道",
+        "Split control channel",
+    ))?;
     let control_socket = writer.raw_socket();
     let outbox = Outbox::new();
     let writer_outbox = outbox.clone();
@@ -361,15 +441,23 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
             let _ = writer.shutdown();
             result
         })
-        .context("启动控制写入线程")?;
+        .context(mirrorage_core::locale::tr(
+            "启动控制写入线程",
+            "Start control writer thread",
+        ))?;
     if let Some(id) = options.display_id {
-        coord.select_display(id).context("选择显示器")?;
+        coord
+            .select_display(id)
+            .context(mirrorage_core::locale::tr("选择显示器", "Select display"))?;
         flush_coord(&mut coord, &outbox, media.as_ref())?;
     }
     if options.clipboard {
         outbox
             .push(clipboard_fetch(1).to_vec(), false)
-            .context("请求剪贴板")?;
+            .context(mirrorage_core::locale::tr(
+                "请求剪贴板",
+                "Request clipboard",
+            ))?;
     }
     if standard_mode {
         let message = ClientMessage::FramebufferUpdateRequest {
@@ -380,8 +468,16 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
             height: u16::try_from(framebuffer_height).unwrap_or(u16::MAX),
         }
         .to_bytes()
-        .context("编码帧缓冲请求")?;
-        outbox.push(message, false).context("请求帧缓冲")?;
+        .context(mirrorage_core::locale::tr(
+            "编码帧缓冲请求",
+            "Encode framebuffer request",
+        ))?;
+        outbox
+            .push(message, false)
+            .context(mirrorage_core::locale::tr(
+                "请求帧缓冲",
+                "Request framebuffer",
+            ))?;
     }
     let downloads = download::Downloads::default();
     let mac_arrow_rx = if !standard_mode
@@ -447,7 +543,10 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
             }
             Ok(())
         })
-        .context("启动控制读取线程")?;
+        .context(mirrorage_core::locale::tr(
+            "启动控制读取线程",
+            "Start control reader thread",
+        ))?;
 
     let mut renderer: Option<RenderSession> = None;
     let mut pointer = (0_i32, 0_i32);
@@ -466,7 +565,11 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
     let mut touch_layout: Option<DisplayLayout> = None;
     let mut touch_active = false;
     if apple_scroll && let Err(error) = window.gst_on() {
-        eprintln!("触屏手势不可用: {error}");
+        mirrorage_core::loc!(
+            eprintln,
+            "触屏手势不可用: {error}",
+            "Touchscreen gestures unavailable: {error}"
+        );
     }
     let mut sent_buttons = 0_u8;
     let mut observing = options.observe;
@@ -529,7 +632,11 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                     if let Some(renderer) = &renderer {
                         let (width, height) = options.render_scale.dims(width, height);
                         if let Err(error) = renderer.resize(width, height) {
-                            eprintln!("调整交换链失败: {error}");
+                            mirrorage_core::loc!(
+                                eprintln,
+                                "调整交换链失败: {error}",
+                                "Failed to resize swap chain: {error}"
+                            );
                         }
                     }
                 }
@@ -557,7 +664,12 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                         let motion = buttons == sent_buttons;
                         // Apple 菜单跟踪使用与点击相同的指针报文。
                         let message = btn_msg(pointer_key.as_ref(), buttons, (x, y), 0)?;
-                        outbox.push(message, motion).context("发送指针事件")?;
+                        outbox
+                            .push(message, motion)
+                            .context(mirrorage_core::locale::tr(
+                                "发送指针事件",
+                                "Send pointer event",
+                            ))?;
                         sent_buttons = buttons;
                     }
                 }
@@ -566,9 +678,12 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                         if apple_scroll {
                             if dx != 0.0 || dy != 0.0 {
                                 let delta = (-30.0 * f64::from(dx), 30.0 * f64::from(dy));
-                                outbox
-                                    .push(scrl_whl(pointer, delta), false)
-                                    .context("发送双轴滚轮事件")?;
+                                outbox.push(scrl_whl(pointer, delta), false).context(
+                                    mirrorage_core::locale::tr(
+                                        "发送双轴滚轮事件",
+                                        "Send horizontal and vertical scroll event",
+                                    ),
+                                )?;
                             }
                         } else {
                             send_scroll(&outbox, dy, pointer, sent_buttons);
@@ -587,7 +702,10 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                         let mapped = MediaCoordinator::map_input(mapped, coord.input_scale());
                         outbox
                             .push(gestures.gst_msg(mapped, gesture, phase), false)
-                            .context("发送触屏手势")?;
+                            .context(mirrorage_core::locale::tr(
+                                "发送触屏手势",
+                                "Send touchscreen gesture",
+                            ))?;
                         let kind = match gesture {
                             Gesture::Magnify(_) => 0,
                             Gesture::Rotate(_) => 1,
@@ -631,7 +749,16 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                     }
                     if virtual_key == 0x7B && down && !extended {
                         curtain = !curtain;
-                        println!("幕帘: {}", if curtain { "开启" } else { "关闭" });
+                        mirrorage_core::loc!(
+                            println,
+                            "幕帘: {}",
+                            "Curtain: {}",
+                            if curtain {
+                                mirrorage_core::locale::tr("开启", "On")
+                            } else {
+                                mirrorage_core::locale::tr("关闭", "Off")
+                            }
+                        );
                         if !curtain && let Some(renderer) = &renderer {
                             let _ = renderer.reset();
                         }
@@ -650,24 +777,41 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                             options.swap_win_alt,
                         );
                         if let Some(message) =
-                            kymsg(pointer_key.as_ref(), scan_code, extended, keysym, down)
-                                .context("编码按键事件")?
+                            kymsg(pointer_key.as_ref(), scan_code, extended, keysym, down).context(
+                                mirrorage_core::locale::tr("编码按键事件", "Encode key event"),
+                            )?
                         {
-                            outbox.push(message, false).context("发送按键事件")?;
+                            outbox
+                                .push(message, false)
+                                .context(mirrorage_core::locale::tr(
+                                    "发送按键事件",
+                                    "Send key event",
+                                ))?;
                         }
                     }
                 }
                 WindowEvent::NextDisplay => {
                     if let Some(id) = coord.nxt_dspl() {
-                        println!("请求切换显示器: ID={id}");
-                        coord.select_display(id).context("切换显示器")?;
+                        mirrorage_core::loc!(
+                            println,
+                            "请求切换显示器: ID={id}",
+                            "Request display switch: ID={id}"
+                        );
+                        coord
+                            .select_display(id)
+                            .context(mirrorage_core::locale::tr("切换显示器", "Switch display"))?;
                         flush_coord(&mut coord, &outbox, media.as_ref())?;
                     }
                 }
                 WindowEvent::Char(_) | WindowEvent::Focus(_) => {}
                 WindowEvent::FilesDropped(paths) => {
                     for path in &paths {
-                        println!("拖入文件: {}", path.display());
+                        mirrorage_core::loc!(
+                            println,
+                            "拖入文件: {}",
+                            "File dropped: {}",
+                            path.display()
+                        );
                     }
                     if let Some(destination) = &options.drop_path {
                         que_upld(&mut upload, &outbox, destination.clone(), paths);
@@ -708,8 +852,13 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                             height: u16::try_from(framebuffer_height).unwrap_or(u16::MAX),
                         }
                         .to_bytes()
-                        .context("编码重绘请求")?;
-                        outbox.push(message, false).context("请求重绘")?;
+                        .context(mirrorage_core::locale::tr(
+                            "编码重绘请求",
+                            "Encode redraw request",
+                        ))?;
+                        outbox
+                            .push(message, false)
+                            .context(mirrorage_core::locale::tr("请求重绘", "Request redraw"))?;
                     }
                 }
             }
@@ -725,9 +874,14 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                     {
                         let message =
                             pasteboard_message(&Clipboard::new_text(&text), clipboard_echo)
-                                .context("编码粘贴板")?;
+                                .context(mirrorage_core::locale::tr(
+                                    "编码粘贴板",
+                                    "Encode clipboard",
+                                ))?;
                         clipboard_echo = clipboard_echo.wrapping_add(1);
-                        outbox.push(message, false).context("发送粘贴板")?;
+                        outbox
+                            .push(message, false)
+                            .context(mirrorage_core::locale::tr("发送粘贴板", "Send clipboard"))?;
                         last_sent_text = Some(text);
                         last_sent_png = None;
                     }
@@ -735,9 +889,17 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                         Ok(Some(rtf)) if Some(&rtf) != last_sent_rtf.as_ref() => {
                             let message =
                                 pasteboard_message(&Clipboard::new_rtf(&rtf), clipboard_echo)
-                                    .context("编码 RTF 粘贴板")?;
+                                    .context(mirrorage_core::locale::tr(
+                                        "编码 RTF 粘贴板",
+                                        "Encode RTF clipboard",
+                                    ))?;
                             clipboard_echo = clipboard_echo.wrapping_add(1);
-                            outbox.push(message, false).context("发送 RTF 粘贴板")?;
+                            outbox
+                                .push(message, false)
+                                .context(mirrorage_core::locale::tr(
+                                    "发送 RTF 粘贴板",
+                                    "Send RTF clipboard",
+                                ))?;
                             last_sent_rtf = Some(rtf);
                             last_sent_text = None;
                             last_sent_png = None;
@@ -748,21 +910,43 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                                     &Clipboard::new_image(uti, &data),
                                     clipboard_echo,
                                 )
-                                .context("编码图像粘贴板")?;
+                                .context(
+                                    mirrorage_core::locale::tr(
+                                        "编码图像粘贴板",
+                                        "Encode clipboard image",
+                                    ),
+                                )?;
                                 clipboard_echo = clipboard_echo.wrapping_add(1);
-                                outbox.push(message, false).context("发送图像粘贴板")?;
+                                outbox
+                                    .push(message, false)
+                                    .context(mirrorage_core::locale::tr(
+                                        "发送图像粘贴板",
+                                        "Send clipboard image",
+                                    ))?;
                                 last_sent_png = Some(data);
                                 last_sent_text = None;
                                 last_sent_rtf = None;
                             }
                             Ok(_) => {}
-                            Err(error) => eprintln!("读取剪贴板图像失败: {error}"),
+                            Err(error) => mirrorage_core::loc!(
+                                eprintln,
+                                "读取剪贴板图像失败: {error}",
+                                "Failed to read clipboard image: {error}"
+                            ),
                         },
                         Ok(Some(_)) => {}
-                        Err(error) => eprintln!("读取剪贴板 RTF 失败: {error}"),
+                        Err(error) => mirrorage_core::loc!(
+                            eprintln,
+                            "读取剪贴板 RTF 失败: {error}",
+                            "Failed to read clipboard RTF: {error}"
+                        ),
                     },
                     Ok(Some(_)) => {}
-                    Err(error) => eprintln!("读取本地剪贴板失败: {error}"),
+                    Err(error) => mirrorage_core::loc!(
+                        eprintln,
+                        "读取本地剪贴板失败: {error}",
+                        "Failed to read local clipboard: {error}"
+                    ),
                 }
             }
         }
@@ -774,7 +958,11 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                 window.set_cursor(Some(sys.handle()));
             }
             theme_cursors.insert("default".to_owned(), sys);
-            println!("Mac 默认高清 Arrow 光标已就绪");
+            mirrorage_core::loc!(
+                println,
+                "Mac 默认高清 Arrow 光标已就绪",
+                "Mac default high-resolution Arrow cursor ready"
+            );
         }
         let mut announce_display = None;
         // 控制通道事件：协调器驱动媒体状态机，其余就地处理。
@@ -807,7 +995,7 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                         window.set_cursor(None);
                         system_cursor = None;
                     }
-                    println!("媒体流已重建");
+                    mirrorage_core::loc!(println, "媒体流已重建", "Media stream restarted");
                 }
             }
             match event {
@@ -820,9 +1008,18 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                                 clipboard_seq = mirrorage_win::clipboard_sequence();
                                 last_sent_text = Some(text.clone());
                                 last_sent_png = None;
-                                println!("粘贴板已写入本地剪贴板: {} 字符", text.chars().count());
+                                mirrorage_core::loc!(
+                                    println,
+                                    "粘贴板已写入本地剪贴板: {} 字符",
+                                    "Pasteboard copied to local clipboard: {} characters",
+                                    text.chars().count()
+                                );
                             }
-                            Err(error) => eprintln!("写入本地剪贴板失败: {error}"),
+                            Err(error) => mirrorage_core::loc!(
+                                eprintln,
+                                "写入本地剪贴板失败: {error}",
+                                "Failed to write local clipboard: {error}"
+                            ),
                         }
                     } else if let Some(rtf) = pasteboard.rtf() {
                         match mirrorage_win::write_rtf(rtf) {
@@ -831,9 +1028,18 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                                 last_sent_rtf = Some(rtf.to_vec());
                                 last_sent_text = None;
                                 last_sent_png = None;
-                                println!("粘贴板 RTF 已写入本地剪贴板: {} 字节", rtf.len());
+                                mirrorage_core::loc!(
+                                    println,
+                                    "粘贴板 RTF 已写入本地剪贴板: {} 字节",
+                                    "RTF pasteboard copied to local clipboard: {} bytes",
+                                    rtf.len()
+                                );
                             }
-                            Err(error) => eprintln!("写入剪贴板 RTF 失败: {error}"),
+                            Err(error) => mirrorage_core::loc!(
+                                eprintln,
+                                "写入剪贴板 RTF 失败: {error}",
+                                "Failed to write RTF clipboard: {error}"
+                            ),
                         }
                     } else if let Some((uti, data)) = pasteboard.image() {
                         match mirrorage_win::write_image(window.hwnd(), uti, data) {
@@ -841,9 +1047,18 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                                 clipboard_seq = mirrorage_win::clipboard_sequence();
                                 last_sent_png = Some(data.to_vec());
                                 last_sent_text = None;
-                                println!("粘贴板图像已写入本地剪贴板: {uti} {} 字节", data.len());
+                                mirrorage_core::loc!(
+                                    println,
+                                    "粘贴板图像已写入本地剪贴板: {uti} {} 字节",
+                                    "Image pasteboard copied to local clipboard: {uti} {} bytes",
+                                    data.len()
+                                );
                             }
-                            Err(error) => eprintln!("写入剪贴板图像失败: {error}"),
+                            Err(error) => mirrorage_core::loc!(
+                                eprintln,
+                                "写入剪贴板图像失败: {error}",
+                                "Failed to write clipboard image: {error}"
+                            ),
                         }
                     }
                     let flavors: usize =
@@ -854,8 +1069,10 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                         .flat_map(|item| &item.flavors)
                         .map(|flavor| flavor.data.len())
                         .sum();
-                    println!(
+                    mirrorage_core::loc!(
+                        println,
                         "粘贴板: 条目={} 表示={flavors} 数据={bytes}",
+                        "Pasteboard: items={} formats={flavors} data={bytes}",
                         pasteboard.items.len()
                     );
                 }
@@ -871,8 +1088,10 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                 }
                 SessionEvent::MediaStream(_) | SessionEvent::MediaReply(_, _) => {}
                 SessionEvent::Cursor(cursor) if cursor.width > 0 => {
-                    println!(
+                    mirrorage_core::loc!(
+                        println,
                         "光标: id={} 尺寸={}x{} 热点=({}, {})",
+                        "Cursor: id={} size={}x{} hotspot=({}, {})",
                         cursor.cache_id,
                         cursor.width,
                         cursor.height,
@@ -932,14 +1151,20 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                                     }
                                     system_cursor = Some(system);
                                 }
-                                Err(error) => eprintln!("创建系统光标失败: {error}"),
+                                Err(error) => mirrorage_core::loc!(
+                                    eprintln,
+                                    "创建系统光标失败: {error}",
+                                    "Failed to create system cursor: {error}"
+                                ),
                             }
                         }
                     }
                 }
                 SessionEvent::FileCopy(message) => {
-                    println!(
+                    mirrorage_core::loc!(
+                        println,
                         "文件复制: 命令={} 会话={} 负载={} 字节",
+                        "File copy: command={} session={} payload={} bytes",
                         message.command,
                         message.session,
                         message.body.len()
@@ -947,7 +1172,11 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                 }
                 SessionEvent::DropDestination(id, destination) if !observing => {
                     if let Some(job) = drag.dst(id, destination) {
-                        println!("Apple 拖拽落点已确认: {id}");
+                        mirrorage_core::loc!(
+                            println,
+                            "Apple 拖拽落点已确认: {id}",
+                            "Apple drag-and-drop target confirmed: {id}"
+                        );
                         que_upld(&mut upload, &outbox, job.destination, job.paths);
                     }
                 }
@@ -955,7 +1184,12 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                     remote_files.clear();
                     if let Some(clipboard) = clipboard {
                         remote_files.extend(clipboard.drg_fls());
-                        println!("Apple 远端拖拽: {} 项文件", remote_files.len());
+                        mirrorage_core::loc!(
+                            println,
+                            "Apple 远端拖拽: {} 项文件",
+                            "Apple remote drag: {} files",
+                            remote_files.len()
+                        );
                     }
                 }
                 SessionEvent::FramePixels {
@@ -977,8 +1211,16 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                         height: u16::try_from(height).unwrap_or(u16::MAX),
                     }
                     .to_bytes()
-                    .context("编码帧缓冲请求")?;
-                    outbox.push(message, false).context("请求下一帧")?;
+                    .context(mirrorage_core::locale::tr(
+                        "编码帧缓冲请求",
+                        "Encode framebuffer request",
+                    ))?;
+                    outbox
+                        .push(message, false)
+                        .context(mirrorage_core::locale::tr(
+                            "请求下一帧",
+                            "Request next frame",
+                        ))?;
                     if let Some(presenter) = presenter.as_mut() {
                         presenter.resize(width, height);
                         let client = window.size().unwrap_or((options.width, options.height));
@@ -990,7 +1232,11 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                         ) {
                             gdi_errors += 1;
                             if gdi_errors <= 3 {
-                                eprintln!("GDI 绘制失败: {error}");
+                                mirrorage_core::loc!(
+                                    eprintln,
+                                    "GDI 绘制失败: {error}",
+                                    "GDI drawing failed: {error}"
+                                );
                             }
                         }
                     }
@@ -1000,10 +1246,14 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                         continue;
                     }
                     if code == PASTEBOARD_CHANGED && options.clipboard {
-                        outbox
-                            .push(clipboard_fetch(1).to_vec(), false)
-                            .context("请求剪贴板")?;
-                        println!("状态: 粘贴板变更，已重新请求");
+                        outbox.push(clipboard_fetch(1).to_vec(), false).context(
+                            mirrorage_core::locale::tr("请求剪贴板", "Request clipboard"),
+                        )?;
+                        mirrorage_core::loc!(
+                            println,
+                            "状态: 粘贴板变更，已重新请求",
+                            "Status: clipboard changed; requested again"
+                        );
                         continue;
                     }
                     if code == OBSERVE_ONLY {
@@ -1032,9 +1282,14 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                     }
                     if last_status != Some(code) {
                         last_status = Some(code);
-                        println!(
+                        mirrorage_core::loc!(
+                            println,
                             "状态: {}（{code}）",
-                            status_name(code).unwrap_or("未知状态")
+                            "Status: {} ({code})",
+                            status_name(code).unwrap_or(mirrorage_core::locale::tr(
+                                "未知状态",
+                                "Unknown status"
+                            ))
                         );
                     }
                 }
@@ -1060,7 +1315,11 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                         }
                     }
                     Err(error) => {
-                        eprintln!("原生触屏不可用: {error}");
+                        mirrorage_core::loc!(
+                            eprintln,
+                            "原生触屏不可用: {error}",
+                            "Native touchscreen unavailable: {error}"
+                        );
                         touch_layout = None;
                     }
                 }
@@ -1098,13 +1357,21 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                 Ok(drag) => drop_src = Some(drag),
                 Err(error) => {
                     window.drg_src(false);
-                    eprintln!("启动 Windows 拖放失败: {error}");
+                    mirrorage_core::loc!(
+                        eprintln,
+                        "启动 Windows 拖放失败: {error}",
+                        "Failed to start Windows drag-and-drop: {error}"
+                    );
                 }
             }
         }
         if drag.exprd() {
             drag.cncl(&outbox)?;
-            eprintln!("Apple 拖拽未收到远端落点");
+            mirrorage_core::loc!(
+                eprintln,
+                "Apple 拖拽未收到远端落点",
+                "Apple drag-and-drop target was not received"
+            );
         }
         if let Some(stream) = &media {
             while media_batch.len() < 32
@@ -1132,12 +1399,17 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
             if !curtain && media_batch.len() <= 3 && due.is_some_and(|due| Instant::now() < due) {
                 break;
             }
-            let (event, held) = media_batch.pop_front().expect("媒体队列非空");
+            let (event, held) = media_batch.pop_front().expect(mirrorage_core::locale::tr(
+                "媒体队列非空",
+                "Media queue must not be empty",
+            ));
             match event {
                 MediaEvent::Video(VideoEvent::Format(format)) => {
                     formats += 1;
-                    println!(
+                    mirrorage_core::loc!(
+                        println,
                         "视频格式: bands={} height={} 参数集={}",
+                        "Video format: bands={} height={} parameter sets={}",
                         format.bands,
                         format.height,
                         format.parameter_sets.len()
@@ -1145,11 +1417,15 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                     if let Some(render) = renderer.take() {
                         prior_presents += render.presented();
                     }
-                    let dll = dll.context("高性能画面需要渲染 DLL")?;
+                    let dll = dll.context(mirrorage_core::locale::tr(
+                        "高性能画面需要渲染 DLL",
+                        "High-performance video requires a renderer DLL",
+                    ))?;
                     let loader = match preloaded_renderer.take() {
                         Some(loader) => loader,
-                        None => Renderer::load(dll)
-                            .with_context(|| format!("加载 {}", dll.display()))?,
+                        None => Renderer::load(dll).with_context(|| {
+                            mirrorage_core::loc!(format, "加载 {}", "Load {}", dll.display())
+                        })?,
                     };
                     let render = loader
                         .opn_bands(
@@ -1160,14 +1436,25 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                             &format.parameter_sets,
                             format.bands,
                         )
-                        .context("打开渲染会话")?;
+                        .context(mirrorage_core::locale::tr(
+                            "打开渲染会话",
+                            "Open render session",
+                        ))?;
                     render.set_color(ColorSpace::Bt709, options.full_range);
                     // 垂直同步默认关闭，避免等待刷新周期
                     render.set_vsync(std::env::var_os("MIRRORAGE_VSYNC").is_some());
                     if options.render_scale != RenderScale::Full {
-                        let (width, height) = window.size().context("读取渲染窗口尺寸")?;
+                        let (width, height) = window.size().context(mirrorage_core::locale::tr(
+                            "读取渲染窗口尺寸",
+                            "Read render-window dimensions",
+                        ))?;
                         let (width, height) = options.render_scale.dims(width, height);
-                        render.resize(width, height).context("设置渲染比例")?;
+                        render
+                            .resize(width, height)
+                            .context(mirrorage_core::locale::tr(
+                                "设置渲染比例",
+                                "Set render scale",
+                            ))?;
                     }
                     renderer = Some(render);
                     if format.height > 0 {
@@ -1188,8 +1475,10 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                     }
                     if first_access_unit {
                         first_access_unit = false;
-                        println!(
+                        mirrorage_core::loc!(
+                            println,
                             "首个访问单元: {} 字节 pts={} sync={}",
+                            "First access unit: {} bytes pts={} sync={}",
                             unit.data.len()
                                 + unit.parts.iter().map(|part| part.data.len()).sum::<usize>(),
                             unit.timestamp,
@@ -1228,7 +1517,11 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                             Err(error) => {
                                 decode_errors += 1;
                                 if decode_errors <= 3 {
-                                    eprintln!("解码失败: {error}");
+                                    mirrorage_core::loc!(
+                                        eprintln,
+                                        "解码失败: {error}",
+                                        "Decode failed: {error}"
+                                    );
                                 }
                             }
                         }
@@ -1241,8 +1534,10 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                     hud_video_bytes = stats.video_bytes;
                     hud_video_losses = lost;
                     hud_rtt_ms = stats.rtt_ms.map(|ms| ms as f64);
-                    println!(
+                    mirrorage_core::loc!(
+                        println,
                         "统计: 收包={} 丢包={} 损坏={} 同步={} FIR={} RCTL={} 队列丢弃={} AU={} 解码={} 上屏={} 失败={} 视频负载字节={} 往返={:?}ms{}",
+                        "Statistics: received={} lost={} corrupt={} sync={} FIR={} RCTL={} queue dropped={} AU={} decoded={} presented={} errors={} video payload bytes={} RTT={:?}ms{}",
                         stats.received,
                         stats.lost,
                         stats.damaged,
@@ -1262,13 +1557,21 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                 }
                 MediaEvent::Restart => {
                     if coord.reconfigure() {
-                        println!("媒体静默: 重新下发显示器配置");
+                        mirrorage_core::loc!(
+                            println,
+                            "媒体静默: 重新下发显示器配置",
+                            "Media silent: resending display configuration"
+                        );
                         flush_coord(&mut coord, &outbox, media.as_ref())?;
                     }
                 }
                 MediaEvent::Stopped(error) => {
                     if let Some(error) = &error {
-                        eprintln!("媒体流停止: {error}");
+                        mirrorage_core::loc!(
+                            eprintln,
+                            "媒体流停止: {error}",
+                            "Media stream stopped: {error}"
+                        );
                     }
                     drop(media.take());
                     for command in coord.on_stopped(error, coord.peer_ms()) {
@@ -1289,7 +1592,7 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                             audio.as_ref(),
                         )?;
                         if media.is_some() {
-                            println!("媒体流已重建");
+                            mirrorage_core::loc!(println, "媒体流已重建", "Media stream restarted");
                             continue;
                         }
                     }
@@ -1304,16 +1607,23 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
             apply_coord(command, &outbox, None)?;
         }
         if let Some((width, height, current, displays)) = announce_display {
-            println!("显示器布局: framebuffer={width}x{height} 当前={current} ID={displays:?}");
+            mirrorage_core::loc!(
+                println,
+                "显示器布局: framebuffer={width}x{height} 当前={current} ID={displays:?}",
+                "Display layout: framebuffer={width}x{height} current={current} ID={displays:?}"
+            );
             if !standard_mode {
                 remote_width = width;
                 remote_height = height;
             }
         }
         if standard_mode && started.elapsed() >= next_frame_report {
-            println!(
+            mirrorage_core::loc!(
+                println,
                 "标准画面: 帧={standard_frames} 尺寸={}x{} 绘制失败={gdi_errors} 重绘请求={paint_requests}",
-                frame_size.0, frame_size.1
+                "Standard framebuffer: frames={standard_frames} dimensions={}x{} draw errors={gdi_errors} redraw requests={paint_requests}",
+                frame_size.0,
+                frame_size.1
             );
             next_frame_report += Duration::from_secs(5);
         }
@@ -1344,7 +1654,7 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
                         HudTone::Good
                     },
                     codec: if standard_mode { "Raw" } else { "HEVC" },
-                    remote_label: "Assemble",
+                    remote_label: mirrorage_core::locale::tr("组包", "Assemble"),
                     resolution: (remote_width, remote_height),
                     total_bytes: hud_video_bytes + tcp_bytes,
                     rtt_ms: hud_rtt_ms.or(tcp_rtt_ms),
@@ -1380,49 +1690,75 @@ pub fn run(options: &Options, downloaded: &mut bool) -> Result<()> {
         let _ = upload.worker.join();
     }
     let _ = writer_thread.join();
-    let control_result = control_thread
-        .join()
-        .map_err(|_| anyhow::anyhow!("控制读线程异常退出"))?;
+    let control_result = control_thread.join().map_err(|_| {
+        mirrorage_core::loc!(
+            anyhow::anyhow,
+            "控制读线程异常退出",
+            "Control reader thread terminated unexpectedly"
+        )
+    })?;
     if let Some(worker) = download_worker {
         download_result = download::done(worker).map(|()| *downloaded = true);
     }
     let presented = prior_presents + renderer.as_ref().map(RenderSession::presented).unwrap_or(0);
-    println!("probe_hold: 受同步推迟提交={deferred_submits} 请求延后={sync_waits}");
+    mirrorage_core::loc!(
+        println,
+        "probe_hold: 受同步推迟提交={deferred_submits} 请求延后={sync_waits}",
+        "probe_hold: sync-deferred submissions={deferred_submits} delayed requests={sync_waits}"
+    );
     assemble_ms.sort_unstable();
     if !assemble_ms.is_empty() {
         let mid = assemble_ms.len() / 2;
         let high = (assemble_ms.len() - 1) * 95 / 100;
-        println!(
+        mirrorage_core::loc!(
+            println,
             "probe_asm: 首包到组包 P50={}ms P95={}ms",
-            assemble_ms[mid], assemble_ms[high]
+            "probe_asm: first packet to assembly P50={}ms P95={}ms",
+            assemble_ms[mid],
+            assemble_ms[high]
         );
     }
     enc_to_submit.sort_unstable();
     if !enc_to_submit.is_empty() {
         let pick = |fraction: usize| enc_to_submit[(enc_to_submit.len() - 1) * fraction / 100];
-        println!(
+        mirrorage_core::loc!(
+            println,
             "probe_enc: 样本={} 首包到提交 P50={}ms P95={}ms 最大={}ms",
+            "probe_enc: samples={} first packet to submission P50={}ms P95={}ms max={}ms",
             enc_to_submit.len(),
             pick(50),
             pick(95),
             enc_to_submit[enc_to_submit.len() - 1]
         );
     }
-    println!(
-        "媒体统计: 格式={formats} AU={access_units} 解码帧={decoded_frames} 上屏={presented} 解码失败={decode_errors}"
+    mirrorage_core::loc!(
+        println,
+        "媒体统计: 格式={formats} AU={access_units} 解码帧={decoded_frames} 上屏={presented} 解码失败={decode_errors}",
+        "Media statistics: formats={formats} AU={access_units} decoded={decoded_frames} presented={presented} decode errors={decode_errors}"
     );
     if options.sync_video {
-        println!("音画同步: 请求延后视频提交={sync_waits}");
+        mirrorage_core::loc!(
+            println,
+            "音画同步: 请求延后视频提交={sync_waits}",
+            "AV sync: delayed video submissions={sync_waits}"
+        );
     }
     let total_gestures = gesture_events.iter().sum::<u64>();
     if total_gestures != 0 {
         let [magnify, rotate, pan] = gesture_events;
-        println!("已发送触屏手势: {total_gestures} 捏合={magnify} 旋转={rotate} 平移={pan}");
+        mirrorage_core::loc!(
+            println,
+            "已发送触屏手势: {total_gestures} 捏合={magnify} 旋转={rotate} 平移={pan}",
+            "Touchscreen gestures sent: {total_gestures} pinch={magnify} rotation={rotate} pan={pan}"
+        );
     }
-    control_result.context("控制通道读取失败")?;
+    control_result.context(mirrorage_core::locale::tr(
+        "控制通道读取失败",
+        "Failed to read control channel",
+    ))?;
     download_result?;
     if stopped {
-        bail!("媒体流已停止");
+        mirrorage_core::loc!(bail, "媒体流已停止", "Media stream stopped");
     }
     Ok(())
 }
@@ -1450,7 +1786,10 @@ fn snd_touch(outbox: &Outbox, reports: [Option<TouchReport>; 2]) -> Result<()> {
     for report in reports.into_iter().flatten() {
         outbox
             .push(report.bytes.to_vec(), report.motion)
-            .context("发送原生触点")?;
+            .context(mirrorage_core::locale::tr(
+                "发送原生触点",
+                "Send native touch contacts",
+            ))?;
     }
     Ok(())
 }
@@ -1460,8 +1799,10 @@ fn format_tcp(stats: Option<mirrorage_win::TcpStats>) -> String {
     let Some(stats) = stats else {
         return String::new();
     };
-    format!(
+    mirrorage_core::loc!(
+        format,
         " TCP RTT={:.1}ms 最小={:.1}ms 收={}KiB 发={}KiB 重传={}B",
+        " TCP RTT={:.1}ms min={:.1}ms received={}KiB sent={}KiB retransmitted={}B",
         f64::from(stats.rtt_us) / 1000.0,
         f64::from(stats.min_rtt_us) / 1000.0,
         stats.bytes_in / 1024,
@@ -1503,15 +1844,29 @@ fn collect_directory(
     totals: &mut ItemTotals,
 ) -> Result<()> {
     let mut entries: Vec<_> = std::fs::read_dir(directory)
-        .with_context(|| format!("读取目录 {}", directory.display()))?
+        .with_context(|| {
+            mirrorage_core::loc!(
+                format,
+                "读取目录 {}",
+                "Read directory {}",
+                directory.display()
+            )
+        })?
         .collect::<std::io::Result<Vec<_>>>()
-        .with_context(|| format!("读取目录 {}", directory.display()))?;
+        .with_context(|| {
+            mirrorage_core::loc!(
+                format,
+                "读取目录 {}",
+                "Read directory {}",
+                directory.display()
+            )
+        })?;
     entries.sort_by_key(|entry| entry.file_name());
     for entry in entries {
         let path = entry.path();
-        let metadata = entry
-            .metadata()
-            .with_context(|| format!("读取元数据 {}", path.display()))?;
+        let metadata = entry.metadata().with_context(|| {
+            mirrorage_core::loc!(format, "读取元数据 {}", "Read metadata {}", path.display())
+        })?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if metadata.is_dir() {
             items.push(PlannedItem {
@@ -1571,7 +1926,11 @@ impl DragState {
         let message = match fl_drg(self.id, &names) {
             Ok(message) => message,
             Err(error) => {
-                eprintln!("编码 Apple 拖拽失败: {error}");
+                mirrorage_core::loc!(
+                    eprintln,
+                    "编码 Apple 拖拽失败: {error}",
+                    "Failed to encode Apple drag-and-drop: {error}"
+                );
                 return Ok(());
             }
         };
@@ -1582,7 +1941,12 @@ impl DragState {
             point,
             ended: None,
         });
-        println!("Apple 本地拖拽已开始: {}", self.id);
+        mirrorage_core::loc!(
+            println,
+            "Apple 本地拖拽已开始: {}",
+            "Apple local drag started: {}",
+            self.id
+        );
         Ok(())
     }
 
@@ -1692,7 +2056,11 @@ impl DragOut {
                             .collect::<Result<Vec<_>>>();
                         incoming.map_err(|error| {
                             let message = format!("{error:#}");
-                            eprintln!("接收 Apple 拖出文件失败: {message}");
+                            mirrorage_core::loc!(
+                                eprintln,
+                                "接收 Apple 拖出文件失败: {message}",
+                                "Failed to receive Apple drag-out files: {message}"
+                            );
                             message
                         })
                     })?;
@@ -1707,10 +2075,24 @@ impl DragOut {
     /// 收取拖放结果。
     fn dne(self) {
         match self.worker.join() {
-            Ok(Ok(true)) => println!("Apple 拖出落盘完成"),
-            Ok(Ok(false)) => println!("Apple 拖出已取消"),
-            Ok(Err(error)) => eprintln!("Apple 拖出失败: {error:#}"),
-            Err(_) => eprintln!("Apple 拖放线程异常退出"),
+            Ok(Ok(true)) => mirrorage_core::loc!(
+                println,
+                "Apple 拖出落盘完成",
+                "Apple drag-out saved successfully"
+            ),
+            Ok(Ok(false)) => {
+                mirrorage_core::loc!(println, "Apple 拖出已取消", "Apple drag-out cancelled")
+            }
+            Ok(Err(error)) => mirrorage_core::loc!(
+                eprintln,
+                "Apple 拖出失败: {error:#}",
+                "Apple drag-out failed: {error:#}"
+            ),
+            Err(_) => mirrorage_core::loc!(
+                eprintln,
+                "Apple 拖放线程异常退出",
+                "Apple drag-and-drop thread terminated unexpectedly"
+            ),
         }
     }
 }
@@ -1725,13 +2107,21 @@ fn que_upld(
     if upload.is_none() {
         match strt_upld(outbox.clone()) {
             Ok(worker) => *upload = Some(worker),
-            Err(error) => eprintln!("启动上传线程失败: {error}"),
+            Err(error) => mirrorage_core::loc!(
+                eprintln,
+                "启动上传线程失败: {error}",
+                "Failed to start upload thread: {error}"
+            ),
         }
     }
     if let Some(upload) = upload
         && let Err(error) = upload.pending.try_send(UploadJob { destination, paths })
     {
-        eprintln!("提交上传任务失败: {error}");
+        mirrorage_core::loc!(
+            eprintln,
+            "提交上传任务失败: {error}",
+            "Failed to submit upload: {error}"
+        );
     }
 }
 
@@ -1751,7 +2141,11 @@ fn strt_upld(outbox: Outbox) -> std::io::Result<Upload> {
                         ) {
                             let _ = outbox.push(stop, false);
                         }
-                        eprintln!("发送文件失败: {error}");
+                        mirrorage_core::loc!(
+                            eprintln,
+                            "发送文件失败: {error}",
+                            "Failed to send file: {error}"
+                        );
                     }
                     session = session.wrapping_add(2).max(2);
                 }
@@ -1767,11 +2161,12 @@ fn send_drop_path(
     path: &std::path::Path,
     session: u32,
 ) -> Result<()> {
-    let metadata = std::fs::metadata(path).with_context(|| format!("读取 {}", path.display()))?;
+    let metadata = std::fs::metadata(path)
+        .with_context(|| mirrorage_core::loc!(format, "读取 {}", "Read {}", path.display()))?;
     let root_name = path
         .file_name()
         .and_then(|value| value.to_str())
-        .context("名称非法")?
+        .context(mirrorage_core::locale::tr("名称非法", "Invalid name"))?
         .to_string();
     let mut items = Vec::new();
     let mut totals = ItemTotals::default();
@@ -1800,7 +2195,12 @@ fn send_drop_path(
         totals.logical = metadata.len();
         totals.physical = (metadata.len() + 4095) & !4095;
     } else {
-        bail!("不支持的文件类型: {}", path.display());
+        mirrorage_core::loc!(
+            bail,
+            "不支持的文件类型: {}",
+            "Unsupported file type: {}",
+            path.display()
+        );
     }
     let mut item_messages = Vec::with_capacity(items.len());
     for planned in &items {
@@ -1820,37 +2220,52 @@ fn send_drop_path(
         item.modified = planned.modified;
         item.attributes_modified = planned.modified;
         item.accessed = planned.modified;
-        item_messages.push(new_item_message(session, &item).context("编码物品记录")?);
+        item_messages.push(new_item_message(session, &item).context(
+            mirrorage_core::locale::tr("编码物品记录", "Encode item record"),
+        )?);
     }
     outbox.push(
-        start_message(COMMAND_START_RECEIVE, session, 0, destination)
-            .context("编码 FileCopy 启动")?,
+        start_message(COMMAND_START_RECEIVE, session, 0, destination).context(
+            mirrorage_core::locale::tr("编码 FileCopy 启动", "Encode FileCopy startup"),
+        )?,
         false,
     )?;
     outbox.push(
-        item_info_message(session, &totals).context("编码物品统计")?,
+        item_info_message(session, &totals).context(mirrorage_core::locale::tr(
+            "编码物品统计",
+            "Encode item metadata",
+        ))?,
         false,
     )?;
     let mut buffer = [0_u8; FILE_COPY_CHUNK];
     for (planned, message) in items.iter().zip(item_messages) {
         outbox.push(message, false)?;
         if !planned.is_dir && planned.size > 0 {
-            let mut file = std::fs::File::open(&planned.source)
-                .with_context(|| format!("打开 {}", planned.source.display()))?;
+            let mut file = std::fs::File::open(&planned.source).with_context(|| {
+                mirrorage_core::loc!(format, "打开 {}", "Open {}", planned.source.display())
+            })?;
             let mut remaining = planned.size;
             while remaining > 0 {
                 let count = remaining.min(buffer.len() as u64) as usize;
                 let chunk = &mut buffer[..count];
-                file.read_exact(chunk)
-                    .with_context(|| format!("读取 {}", planned.source.display()))?;
-                outbox.push_wait(data_message(session, chunk).context("编码文件数据")?)?;
+                file.read_exact(chunk).with_context(|| {
+                    mirrorage_core::loc!(format, "读取 {}", "Read {}", planned.source.display())
+                })?;
+                outbox.push_wait(data_message(session, chunk).context(
+                    mirrorage_core::locale::tr("编码文件数据", "Encode file data"),
+                )?)?;
                 remaining -= count as u64;
             }
         }
     }
-    outbox.push(end_message(session, 0).context("编码结束")?, false)?;
-    println!(
+    outbox.push(
+        end_message(session, 0).context(mirrorage_core::locale::tr("编码结束", "Encode end"))?,
+        false,
+    )?;
+    mirrorage_core::loc!(
+        println,
         "已发送: {root_name} -> {destination}:{session}（{} 项）",
+        "Sent: {root_name} -> {destination}:{session} ({} items)",
         items.len()
     );
     Ok(())
@@ -1889,7 +2304,10 @@ fn pointer_message(buttons: u8, x: i32, y: i32) -> Result<Vec<u8>> {
         y: y.clamp(0, i32::from(u16::MAX)) as u16,
     }
     .to_bytes()
-    .context("编码指针事件")
+    .context(mirrorage_core::locale::tr(
+        "编码指针事件",
+        "Encode pointer event",
+    ))
 }
 
 /// 优先使用 Apple 加密指针报文。
@@ -1970,12 +2388,22 @@ fn connect_with_trust(
             Ok(client) => return Ok(client),
             Err(SessionError::Handshake(HandshakeError::FingerprintUnknown(hex))) => {
                 if !confirm(&hex) {
-                    return Err(SessionError::Unsupported("已取消服务器指纹信任".into()));
+                    return Err(SessionError::Unsupported(
+                        mirrorage_core::locale::tr(
+                            "已取消服务器指纹信任",
+                            "Server fingerprint trust cancelled",
+                        )
+                        .into(),
+                    ));
                 }
                 let fingerprint =
                     prsfpr(&hex).map_err(|error| SessionError::Unsupported(error.to_string()))?;
                 if let Err(error) = trust::save(&session.host, session.port, &fingerprint) {
-                    eprintln!("保存服务器指纹失败: {error}");
+                    mirrorage_core::loc!(
+                        eprintln,
+                        "保存服务器指纹失败: {error}",
+                        "Failed to save server fingerprint: {error}"
+                    );
                 }
                 trusted = Some(fingerprint);
             }
@@ -2013,7 +2441,10 @@ fn restart_media(
         Some(Arc::clone(wake)),
         audio.map(AudioPlayer::sndr),
     )
-    .context("重建 UDP 媒体流")?;
+    .context(mirrorage_core::locale::tr(
+        "重建 UDP 媒体流",
+        "Recreate UDP media stream",
+    ))?;
     *media = Some(stream);
     Ok(())
 }
@@ -2031,7 +2462,11 @@ fn drive_coord(
             for command in commands {
                 match command {
                     CoordCmd::Abort(reason) if media.is_none() => {
-                        eprintln!("媒体协商失败: {reason}");
+                        mirrorage_core::loc!(
+                            eprintln,
+                            "媒体协商失败: {reason}",
+                            "Media negotiation failed: {reason}"
+                        );
                         for command in coord.on_stopped(Some(reason), coord.peer_ms()) {
                             apply_coord(command, outbox, None)?;
                         }
@@ -2049,7 +2484,11 @@ fn drive_coord(
             Ok(answered)
         }
         Err(error) => {
-            eprintln!("媒体状态机: {error}");
+            mirrorage_core::loc!(
+                eprintln,
+                "媒体状态机: {error}",
+                "Media state machine: {error}"
+            );
             Ok(false)
         }
     }
@@ -2070,11 +2509,26 @@ fn flush_coord(
 /// 执行单条协调器命令。
 fn apply_coord(command: CoordCmd, outbox: &Outbox, media: Option<&MediaStream>) -> Result<()> {
     match command {
-        CoordCmd::Send(bytes) => outbox.push(bytes, false).context("推送媒体状态命令")?,
+        CoordCmd::Send(bytes) => outbox
+            .push(bytes, false)
+            .context(mirrorage_core::locale::tr(
+                "推送媒体状态命令",
+                "Push media state command",
+            ))?,
         CoordCmd::ReusePorts(ports) => {
             if let Some(stream) = media {
-                stream.reuse_ports(&ports).context("复用媒体端口")?;
-                println!("媒体端口复用: {}", ports.video.port);
+                stream
+                    .reuse_ports(&ports)
+                    .context(mirrorage_core::locale::tr(
+                        "复用媒体端口",
+                        "Reuse media ports",
+                    ))?;
+                mirrorage_core::loc!(
+                    println,
+                    "媒体端口复用: {}",
+                    "Media port reuse: {}",
+                    ports.video.port
+                );
             }
         }
         CoordCmd::Answer(answer) => {
@@ -2095,13 +2549,27 @@ pub(crate) fn parse_virtual_display(value: &str, density: u32) -> Result<Virtual
     let (width, height) = value
         .split_once('x')
         .or_else(|| value.split_once('X'))
-        .ok_or_else(|| anyhow::anyhow!("--display 需要 WxH 格式"))?;
-    let width: u32 = width
-        .parse()
-        .map_err(|_| anyhow::anyhow!("--display 宽度无效"))?;
-    let height: u32 = height
-        .parse()
-        .map_err(|_| anyhow::anyhow!("--display 高度无效"))?;
+        .ok_or_else(|| {
+            mirrorage_core::loc!(
+                anyhow::anyhow,
+                "--display 需要 WxH 格式",
+                "--display requires WxH format"
+            )
+        })?;
+    let width: u32 = width.parse().map_err(|_| {
+        mirrorage_core::loc!(
+            anyhow::anyhow,
+            "--display 宽度无效",
+            "Invalid --display width"
+        )
+    })?;
+    let height: u32 = height.parse().map_err(|_| {
+        mirrorage_core::loc!(
+            anyhow::anyhow,
+            "--display 高度无效",
+            "Invalid --display height"
+        )
+    })?;
     VirtualDisplay::new(width, height, density)
         .map_err(|error| anyhow::anyhow!("--display: {error}"))
 }

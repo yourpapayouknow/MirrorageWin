@@ -245,7 +245,9 @@ impl MediaStream {
         audio_out: Option<Sender<AudioPacket>>,
     ) -> Result<Self> {
         if !session.ports.video.enabled || session.ports.video.port == 0 {
-            return Err(SessionError::Unsupported("视频端口未启用".into()));
+            return Err(SessionError::Unsupported(
+                mirrorage_core::locale::tr("视频端口未启用", "Video port not enabled").into(),
+            ));
         }
         let port = session.ports.video.port;
         let key = *session.offer.video_receive();
@@ -257,7 +259,11 @@ impl MediaStream {
         let bands = slct_bands(requested_bands, session.answer.tiles_per_frame);
         if bands > 1 && (ssrc == 0 || height == 0) {
             return Err(SessionError::Unsupported(
-                "多条带答复缺少 SSRC 或高度".into(),
+                mirrorage_core::locale::tr(
+                    "多条带答复缺少 SSRC 或高度",
+                    "Multi-band answer lacks SSRC or height",
+                )
+                .into(),
             ));
         }
         let socket = opn_leg(local_ip, remote_ip, port, 4 << 20)?;
@@ -268,7 +274,11 @@ impl MediaStream {
             match AudioLeg::strt(&session, local_ip, remote_ip, output) {
                 Ok(leg) => Some(leg),
                 Err(error) => {
-                    eprintln!("打开音频 UDP 端口失败: {error}");
+                    mirrorage_core::loc!(
+                        eprintln,
+                        "打开音频 UDP 端口失败: {error}",
+                        "Failed to open audio UDP port: {error}"
+                    );
                     None
                 }
             }
@@ -352,9 +362,14 @@ impl MediaStream {
     /// 同端口重启接收。
     pub fn reuse_ports(&self, ports: &Ports) -> Result<()> {
         if ports.video.port != self.local_port || ports.audio.port != self.audio_port {
-            return Err(SessionError::Unsupported(format!(
+            return Err(SessionError::Unsupported(mirrorage_core::loc!(
+                format,
                 "媒体端口从视频 {} 音频 {} 迁移到视频 {} 音频 {}",
-                self.local_port, self.audio_port, ports.video.port, ports.audio.port
+                "Media ports migrated from video {} audio {} to video {} audio {}",
+                self.local_port,
+                self.audio_port,
+                ports.video.port,
+                ports.audio.port
             )));
         }
         let _ = self.commands.try_send(StreamCommand::Reuse);
@@ -661,7 +676,9 @@ impl MediaReceiver {
                 true
             }
             IdleAction::Silent => {
-                emitter.emit_control(MediaEvent::Stopped(Some("媒体静默".into())));
+                emitter.emit_control(MediaEvent::Stopped(Some(
+                    mirrorage_core::locale::tr("媒体静默", "Media silent").into(),
+                )));
                 false
             }
         }
@@ -767,7 +784,11 @@ fn receive_loop(context: ReceiveContext) {
                     if injected {
                         dropped_video = dropped_video.saturating_add(1);
                         if dropped_video == 1 {
-                            eprintln!("故障注入: 开始丢弃视频 RTP {drop_first_ms} ms");
+                            mirrorage_core::loc!(
+                                eprintln,
+                                "故障注入: 开始丢弃视频 RTP {drop_first_ms} ms",
+                                "Fault injection: dropping video RTP for {drop_first_ms} ms"
+                            );
                         }
                     } else {
                         state.heard();
@@ -827,7 +848,11 @@ fn receive_loop(context: ReceiveContext) {
         }
     }
     if dropped_video > 0 {
-        eprintln!("故障注入: 共丢弃视频 RTP {dropped_video} 个");
+        mirrorage_core::loc!(
+            eprintln,
+            "故障注入: 共丢弃视频 RTP {dropped_video} 个",
+            "Fault injection: dropped {dropped_video} video RTP packets"
+        );
     }
     report_stats(&state);
     emitter.emit_control(MediaEvent::Stopped(None));
@@ -895,8 +920,10 @@ fn drain_commands(
 /// 输出接收统计。
 fn report_stats(state: &MediaReceiver) {
     let (damaged, syncs) = state.assembler.counters();
-    eprintln!(
+    mirrorage_core::loc!(
+        eprintln,
         "媒体接收统计: 收包={} 丢包={} 损坏={damaged} 同步={syncs} FIR={} RCTL={} 队列丢弃={} 视频负载字节={} 带标记包={}",
+        "Media receive stats: received={} lost={} damaged={damaged} sync={syncs} FIR={} RCTL={} queue dropped={} video payload bytes={} marked packets={}",
         state
             .stats
             .iter()

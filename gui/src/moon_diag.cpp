@@ -30,7 +30,7 @@ void moonDiagTick(MoonStreamVisual& visual){
     const auto now=GetTickCount64();if(!s.owner||now<s.nextUpdate)return;s.nextUpdate=now+200;
     std::wstring t;
     if(GetForegroundWindow()==s.owner&&!IsIconic(s.owner)){
-        if(s.quality&&s.status.load(std::memory_order_relaxed)==CONN_STATUS_POOR)t=L"网络丢帧较多，建议降低码率";
+        if(s.quality&&s.status.load(std::memory_order_relaxed)==CONN_STATUS_POOR)t=tr(L"网络丢帧较多，建议降低码率",L"High packet loss. Lower the bitrate.");
         if(t.empty()&&s.configuration){std::lock_guard<std::mutex> g(s.mu);if(now<s.until)t=s.notice;}
     }
     visual.notice(s.owner,t);
@@ -41,14 +41,14 @@ void moonDiagEnd(){
 std::wstring moonDiagPorts(int stage,int code,bool publicTest){
     const unsigned suspected=stage>=0?LiGetPortFlagsFromStage(stage):LiGetPortFlagsFromTerminationErrorCode(code);
     if(!suspected)return {};
-    std::wstring result=L"；相关默认端口："+ports(suspected);
+    std::wstring result=tr(L"；相关默认端口：",L"; related default ports: ")+ports(suspected);
     // Disabled by default. The setting explicitly names this public reference host.
     // No address, credentials or other data from the paired PC is sent.
     if(publicTest){
         unsigned failed=LiTestClientConnectivity("qt.conntest.moonlight-stream.org",443,suspected);
-        if(failed==ML_TEST_RESULT_INCONCLUSIVE)result+=L"；公共诊断服务不可用，无法定位拦截位置";
-        else if(failed)result+=L"；本机到公共测试端点的阻塞端口："+ports(failed);
-        else result+=L"；本机到公共测试端点畅通，请核对实际主机与中间网络";
+        if(failed==ML_TEST_RESULT_INCONCLUSIVE)result+=tr(L"；公共诊断服务不可用，无法定位拦截位置",L"; the public test service is unavailable");
+        else if(failed)result+=tr(L"；本机到公共测试端点的阻塞端口：",L"; blocked ports from this PC: ")+ports(failed);
+        else result+=tr(L"；本机到公共测试端点畅通，请核对实际主机与中间网络",L"; the public test endpoint is reachable. Check the host and network path");
     }
     return result;
 }

@@ -44,16 +44,24 @@ impl Unpacker {
         loop {
             let n = reader
                 .read(&mut buf)
-                .with_context(|| format!("读取 {name}"))?;
+                .with_context(|| mirrorage_core::loc!(format, "读取 {name}", "Read {name}"))?;
             if n == 0 {
                 break;
             }
             self.total = self.total.saturating_add(n);
             if self.total > MAX_TOTAL_SIZE {
-                bail!("光标主题压缩包体积超过限制");
+                mirrorage_core::loc!(
+                    bail,
+                    "光标主题压缩包体积超过限制",
+                    "Cursor theme archive exceeds the size limit"
+                );
             }
             if out.len().saturating_add(n) > limit {
-                bail!("文件 {name} 超过大小限制");
+                mirrorage_core::loc!(
+                    bail,
+                    "文件 {name} 超过大小限制",
+                    "File {name} exceeds the size limit"
+                );
             }
             out.extend_from_slice(&buf[..n]);
         }
@@ -62,7 +70,11 @@ impl Unpacker {
 
     fn extract(&mut self, data: Vec<u8>, name: &str, root: &str, depth: usize) -> Result<()> {
         if depth > MAX_DEPTH {
-            bail!("光标主题 {name} 嵌套层级过深");
+            mirrorage_core::loc!(
+                bail,
+                "光标主题 {name} 嵌套层级过深",
+                "Cursor theme {name} nested too deeply"
+            );
         }
         if data.starts_with(&[0x1f, 0x8b, 0x08]) {
             let mut dec = GzDecoder::new(Cursor::new(&data));
@@ -72,11 +84,20 @@ impl Unpacker {
         if data.starts_with(&[0xfd, b'7', b'z', b'X', b'Z', 0x00]) {
             let mut buf = Vec::new();
             let mut reader = BufReader::new(Cursor::new(&data));
-            lzma_rs::xz_decompress(&mut reader, &mut buf)
-                .with_context(|| format!("解压 xz 失败: {name}"))?;
+            lzma_rs::xz_decompress(&mut reader, &mut buf).with_context(|| {
+                mirrorage_core::loc!(
+                    format,
+                    "解压 xz 失败: {name}",
+                    "xz decompression failed: {name}"
+                )
+            })?;
             self.total = self.total.saturating_add(buf.len());
             if self.total > MAX_TOTAL_SIZE {
-                bail!("光标主题压缩包体积超过限制");
+                mirrorage_core::loc!(
+                    bail,
+                    "光标主题压缩包体积超过限制",
+                    "Cursor theme archive exceeds the size limit"
+                );
             }
             return self.extract(buf, &trim_archive_ext(name), root, depth + 1);
         }
@@ -86,8 +107,13 @@ impl Unpacker {
             return self.extract(next, &trim_archive_ext(name), root, depth + 1);
         }
         if data.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) {
-            let mut dec = ZstdDecoder::new(Cursor::new(&data))
-                .with_context(|| format!("初始化 zstd 解码失败: {name}"))?;
+            let mut dec = ZstdDecoder::new(Cursor::new(&data)).with_context(|| {
+                mirrorage_core::loc!(
+                    format,
+                    "初始化 zstd 解码失败: {name}",
+                    "Failed to initialize zstd decoder: {name}"
+                )
+            })?;
             let next = self.read_limited(&mut dec, MAX_TOTAL_SIZE, name)?;
             return self.extract(next, &trim_archive_ext(name), root, depth + 1);
         }
@@ -101,10 +127,18 @@ impl Unpacker {
             return self.extract_7z(&data, root, depth);
         }
         if data.starts_with(b"Rar!\x1a\x07") {
-            bail!("暂不支持 RAR 格式压缩包，请转换为 zip/7z/tar 后重试");
+            mirrorage_core::loc!(
+                bail,
+                "暂不支持 RAR 格式压缩包，请转换为 zip/7z/tar 后重试",
+                "RAR archives are unsupported; convert to zip, 7z or tar and retry"
+            );
         }
         if data.len() > MAX_FILE_SIZE {
-            bail!("文件 {name} 超过单文件大小限制");
+            mirrorage_core::loc!(
+                bail,
+                "文件 {name} 超过单文件大小限制",
+                "File {name} exceeds the per-file size limit"
+            );
         }
         self.files.insert(name.to_owned(), data);
         Ok(())
@@ -125,7 +159,11 @@ impl Unpacker {
         let sub_root = trim_archive_ext(&full);
         if sub_root == full {
             if data.len() > MAX_FILE_SIZE {
-                bail!("文件 {full} 超过单文件大小限制");
+                mirrorage_core::loc!(
+                    bail,
+                    "文件 {full} 超过单文件大小限制",
+                    "File {full} exceeds the per-file size limit"
+                );
             }
             self.files.insert(full, data);
             Ok(())
@@ -136,13 +174,19 @@ impl Unpacker {
 
     fn extract_tar(&mut self, data: &[u8], root: &str, depth: usize) -> Result<()> {
         let mut archive = TarArchive::new(Cursor::new(data));
-        let entries = archive.entries().context("读取 tar 归档")?;
+        let entries = archive.entries().context(mirrorage_core::locale::tr(
+            "读取 tar 归档",
+            "Read tar archive",
+        ))?;
         for entry in entries {
-            let mut entry = entry.context("读取 tar 条目")?;
+            let mut entry = entry.context(mirrorage_core::locale::tr(
+                "读取 tar 条目",
+                "Read tar entry",
+            ))?;
             let entry_type = entry.header().entry_type();
             let raw_name = entry
                 .path()
-                .context("读取 tar 路径")?
+                .context(mirrorage_core::locale::tr("读取 tar 路径", "Read tar path"))?
                 .to_string_lossy()
                 .into_owned();
             let cleaned = clean_path(&raw_name);
@@ -173,9 +217,14 @@ impl Unpacker {
     }
 
     fn extract_zip(&mut self, data: &[u8], root: &str, depth: usize) -> Result<()> {
-        let mut archive = ZipArchive::new(Cursor::new(data)).context("读取 zip 归档")?;
+        let mut archive = ZipArchive::new(Cursor::new(data)).context(
+            mirrorage_core::locale::tr("读取 zip 归档", "Read zip archive"),
+        )?;
         for idx in 0..archive.len() {
-            let mut entry = archive.by_index(idx).context("读取 zip 条目")?;
+            let mut entry = archive.by_index(idx).context(mirrorage_core::locale::tr(
+                "读取 zip 条目",
+                "Read zip entry",
+            ))?;
             if entry.is_dir() {
                 continue;
             }
@@ -193,8 +242,9 @@ impl Unpacker {
     }
 
     fn extract_7z(&mut self, data: &[u8], root: &str, depth: usize) -> Result<()> {
-        let mut reader =
-            ArchiveReader::new(Cursor::new(data), Password::empty()).context("读取 7z 归档")?;
+        let mut reader = ArchiveReader::new(Cursor::new(data), Password::empty()).context(
+            mirrorage_core::locale::tr("读取 7z 归档", "Read 7z archive"),
+        )?;
         let mut items: Vec<(String, Vec<u8>)> = Vec::new();
         let mut total = self.total;
         let mut overflow = false;
@@ -220,9 +270,16 @@ impl Unpacker {
                 items.push((entry.name().to_owned(), content));
                 Ok(true)
             })
-            .context("解压 7z 条目")?;
+            .context(mirrorage_core::locale::tr(
+                "解压 7z 条目",
+                "Decompress 7z entry",
+            ))?;
         if overflow {
-            bail!("7z 压缩包体积超过限制");
+            mirrorage_core::loc!(
+                bail,
+                "7z 压缩包体积超过限制",
+                "7z archive exceeds the size limit"
+            );
         }
         self.total = total;
         for (name, content) in items {
@@ -303,10 +360,15 @@ pub fn unpack_path(source: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
         unpacker.resolve_links();
         return Ok(unpacker.files);
     }
-    let bytes = fs::read(source).with_context(|| format!("读取 {}", source.display()))?;
+    let bytes = fs::read(source)
+        .with_context(|| mirrorage_core::loc!(format, "读取 {}", "Read {}", source.display()))?;
     unpacker.total = bytes.len();
     if unpacker.total > MAX_TOTAL_SIZE {
-        bail!("光标主题文件体积超过限制");
+        mirrorage_core::loc!(
+            bail,
+            "光标主题文件体积超过限制",
+            "Cursor theme file exceeds the size limit"
+        );
     }
     let name = source
         .file_name()
@@ -323,7 +385,9 @@ pub fn unpack_path(source: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
 }
 
 fn collect_dir(root: &Path, dir: &Path, unpacker: &mut Unpacker) -> Result<()> {
-    for entry in fs::read_dir(dir).with_context(|| format!("读取目录 {}", dir.display()))? {
+    for entry in fs::read_dir(dir).with_context(|| {
+        mirrorage_core::loc!(format, "读取目录 {}", "Read directory {}", dir.display())
+    })? {
         let entry = entry?;
         let path = entry.path();
         if path.is_dir() {
@@ -334,10 +398,16 @@ fn collect_dir(root: &Path, dir: &Path, unpacker: &mut Unpacker) -> Result<()> {
                 .unwrap_or(&path)
                 .to_string_lossy()
                 .replace('\\', "/");
-            let data = fs::read(&path).with_context(|| format!("读取 {}", path.display()))?;
+            let data = fs::read(&path).with_context(|| {
+                mirrorage_core::loc!(format, "读取 {}", "Read {}", path.display())
+            })?;
             unpacker.total = unpacker.total.saturating_add(data.len());
             if unpacker.total > MAX_TOTAL_SIZE {
-                bail!("光标主题目录体积超过限制");
+                mirrorage_core::loc!(
+                    bail,
+                    "光标主题目录体积超过限制",
+                    "Cursor theme directory exceeds the size limit"
+                );
             }
             if data.len() <= MAX_FILE_SIZE {
                 unpacker.files.insert(clean_path(&rel), data);

@@ -17,19 +17,19 @@ pub use reply::{Answer, Leg, MediaReply, Ports, ServerError, parse_reply};
 #[derive(Debug, thiserror::Error)]
 pub enum MediaError {
     /// 字段非法。
-    #[error("媒体协议错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("媒体协议错误: ", "Media protocol error: "))]
     Protocol(String),
     /// 数据超过上限。
-    #[error("媒体数据超过上限")]
+    #[error("{_mrg_l0}", _mrg_l0 = mirrorage_core::locale::tr("媒体数据超过上限", "Media data exceeds the limit"))]
     TooLarge,
     /// I/O 失败。
-    #[error("I/O 错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("I/O 错误: ", "I/O error: "))]
     Io(#[from] std::io::Error),
     /// 二进制 plist 失败。
-    #[error("plist 错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("plist 错误: ", "plist error: "))]
     Plist(String),
     /// zlib 失败。
-    #[error("zlib 错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("zlib 错误: ", "zlib error: "))]
     Zlib(String),
 }
 

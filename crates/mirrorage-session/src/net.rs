@@ -41,7 +41,13 @@ pub(crate) fn connect_tcp(options: &SessionOptions) -> Result<TcpStream> {
     }
     let stream = stream.ok_or_else(|| {
         last_error.unwrap_or_else(|| {
-            std::io::Error::new(ErrorKind::TimedOut, "连接超时或主机没有可用地址")
+            std::io::Error::new(
+                ErrorKind::TimedOut,
+                mirrorage_core::locale::tr(
+                    "连接超时或主机没有可用地址",
+                    "Connection timed out or host has no usable address",
+                ),
+            )
         })
     })?;
     stream.set_nodelay(true)?;

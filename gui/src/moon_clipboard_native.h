@@ -286,7 +286,7 @@ bool moonOfferSelectedFiles(HWND owner){
     if(FAILED(CoCreateInstance(CLSID_FileOpenDialog,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(dialog.GetAddressOf()))))return false;
     FILEOPENDIALOGOPTIONS flags{};
     if(FAILED(dialog->GetOptions(&flags))||FAILED(dialog->SetOptions(flags|FOS_FORCEFILESYSTEM|FOS_FILEMUSTEXIST|FOS_ALLOWMULTISELECT|FOS_NOCHANGEDIR|FOS_DONTADDTORECENT)))return false;
-    dialog->SetTitle(L"选择要发送到当前串流主机的本地文件");
+    dialog->SetTitle(tr(L"选择要发送到当前串流主机的本地文件",L"Select local files to send to the streaming host"));
     if(FAILED(dialog->Show(owner)))return false;
     Microsoft::WRL::ComPtr<IShellItemArray> chosen;
     if(FAILED(dialog->GetResults(chosen.GetAddressOf())))return false;

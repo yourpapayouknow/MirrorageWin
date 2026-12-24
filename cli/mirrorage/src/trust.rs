@@ -15,7 +15,11 @@ pub fn confirm(fingerprint: &str) -> bool {
 /// 输出确认提示并读取用户选择。
 pub fn ask(message: &str) -> bool {
     println!("{message}");
-    print!("信任并保存该指纹? [y/N] ");
+    mirrorage_core::loc!(
+        print,
+        "信任并保存该指纹? [y/N] ",
+        "Trust and save this fingerprint? [y/N] "
+    );
     let _ = std::io::stdout().flush();
     let mut answer = String::new();
     std::io::stdin().read_line(&mut answer).is_ok() && answer.trim().eq_ignore_ascii_case("y")
@@ -25,9 +29,11 @@ pub fn ask(message: &str) -> bool {
 pub fn prsfpr(value: &str) -> Result<[u8; 32]> {
     let cleaned: String = value.chars().filter(char::is_ascii_hexdigit).collect();
     let mut fingerprint = [0; 32];
-    ensure!(
+    mirrorage_core::loc!(
+        ensure,
         cleaned.len() == fingerprint.len() * 2,
-        "指纹必须是 64 个十六进制字符"
+        "指纹必须是 64 个十六进制字符",
+        "Fingerprint must contain 64 hexadecimal characters"
     );
     for (index, byte) in fingerprint.iter_mut().enumerate() {
         *byte = u8::from_str_radix(&cleaned[index * 2..index * 2 + 2], 16)?;
@@ -44,8 +50,15 @@ pub fn load() -> BTreeMap<String, String> {
 
 /// 保存主机指纹。
 pub fn save(host: &str, port: u16, fingerprint: &[u8; 32]) -> std::io::Result<()> {
-    let path = store_path()
-        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "找不到指纹存储目录"))?;
+    let path = store_path().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            mirrorage_core::locale::tr(
+                "找不到指纹存储目录",
+                "Fingerprint storage directory not found",
+            ),
+        )
+    })?;
     save_to(&path, host, port, fingerprint)
 }
 

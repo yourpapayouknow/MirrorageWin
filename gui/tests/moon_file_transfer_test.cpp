@@ -24,7 +24,11 @@ int wmain(int argc,wchar_t** argv){
     try{
         Temp t;auto channel=moonFileContext();HostPrf p;p.moon=true;p.host=L"127.0.0.1";p.port=48989;
         MoonFileTransfer cancel{[]{return true;},{}};
-        expect(!moonFileSave(channel,p,L"qa-marker",L"../bad",t.p/L"bad").ok,"relative paths");
+        for(int language:{1,2}){
+            setLocale(language);
+            auto invalid=moonFileSave(channel,p,L"qa-marker",L"../bad",t.p/L"bad");
+            expect(!invalid.ok&&invalid.message==tr(L"无效的主机文件",L"Invalid host file"),"relative path validation in both languages");
+        }
         expect(!moonFileSaveTree(channel,p,L"qa-marker",L"",t.p/L"CON.txt").ok,"reserved file");
         expect(!moonFileSaveTree(channel,p,L"qa-marker",L"",t.p/L"has:stream").ok,"alternate stream");
         expect(!moonFileSaveTree(channel,p,L"qa-marker",L"",t.p/L"folder",cancel).ok,"cancel before connect");

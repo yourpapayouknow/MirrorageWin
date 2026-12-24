@@ -70,9 +70,13 @@ pub fn load_theme_cursors(
     target_scale: f64,
 ) -> Result<HashMap<String, CursorBitmap>> {
     let manifest_path = theme_dir.join("theme.json");
-    let bytes =
-        fs::read(&manifest_path).with_context(|| format!("读取 {}", manifest_path.display()))?;
-    let manifest: Manifest = serde_json::from_slice(&bytes).context("解析 theme.json")?;
+    let bytes = fs::read(&manifest_path).with_context(|| {
+        mirrorage_core::loc!(format, "读取 {}", "Read {}", manifest_path.display())
+    })?;
+    let manifest: Manifest = serde_json::from_slice(&bytes).context(mirrorage_core::locale::tr(
+        "解析 theme.json",
+        "Parse theme.json",
+    ))?;
     let mut loaded = HashMap::new();
     for (role, frames) in &manifest.cursors {
         let Some(chosen) = frames.iter().min_by(|a, b| {
@@ -110,7 +114,11 @@ pub fn load_theme_cursors(
         );
     }
     if !loaded.contains_key("default") {
-        bail!("主题缺少 default 光标");
+        mirrorage_core::loc!(
+            bail,
+            "主题缺少 default 光标",
+            "Theme is missing the default cursor"
+        );
     }
     Ok(loaded)
 }
@@ -141,7 +149,11 @@ pub fn import_cursor_theme(source: &Path, destination: &Path) -> Result<usize> {
     themes.retain(|t| t.cursors.get("default").is_some_and(|f| !f.is_empty()));
 
     if themes.is_empty() {
-        bail!("光标主题导入失败：未找到受支持的光标");
+        mirrorage_core::loc!(
+            bail,
+            "光标主题导入失败：未找到受支持的光标",
+            "Cursor theme import failed: no supported cursors found"
+        );
     }
 
     let base_name = source
@@ -166,7 +178,14 @@ pub fn import_cursor_theme(source: &Path, destination: &Path) -> Result<usize> {
 }
 
 fn write_theme(theme: &Theme, directory: &Path) -> Result<()> {
-    fs::create_dir_all(directory).with_context(|| format!("创建目录 {}", directory.display()))?;
+    fs::create_dir_all(directory).with_context(|| {
+        mirrorage_core::loc!(
+            format,
+            "创建目录 {}",
+            "Create directory {}",
+            directory.display()
+        )
+    })?;
     let mut cursors: BTreeMap<String, Vec<ManifestImage>> = BTreeMap::new();
     for (role, frames) in &theme.cursors {
         let mut list = Vec::with_capacity(frames.len());
@@ -176,7 +195,9 @@ fn write_theme(theme: &Theme, directory: &Path) -> Result<()> {
             frame
                 .image
                 .save_with_format(&path, image::ImageFormat::Png)
-                .with_context(|| format!("写出 {}", path.display()))?;
+                .with_context(|| {
+                    mirrorage_core::loc!(format, "写出 {}", "Write {}", path.display())
+                })?;
             list.push(ManifestImage {
                 file,
                 scale: frame.scale,
@@ -190,8 +211,14 @@ fn write_theme(theme: &Theme, directory: &Path) -> Result<()> {
         name: theme.name.clone(),
         cursors,
     };
-    let json = serde_json::to_vec(&manifest).context("序列化 theme.json")?;
-    fs::write(directory.join("theme.json"), json).context("写入 theme.json")?;
+    let json = serde_json::to_vec(&manifest).context(mirrorage_core::locale::tr(
+        "序列化 theme.json",
+        "Serialize theme.json",
+    ))?;
+    fs::write(directory.join("theme.json"), json).context(mirrorage_core::locale::tr(
+        "写入 theme.json",
+        "Write theme.json",
+    ))?;
     Ok(())
 }
 

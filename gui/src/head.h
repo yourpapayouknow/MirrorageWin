@@ -54,6 +54,8 @@
 #include "ui_window.h"
 #endif
 
+#include "mrg_locale.h"
+
 namespace mrg {
 
 // 远端显示源：跟随Mac整个桌面 / 现有显示器 / 新建虚拟屏。
@@ -146,6 +148,12 @@ struct QuickPrf {
 
 // 全局应用配置
 struct AppCfg {
+    int language=0;    // 0=系统，1=简体中文，2=English
+    int startupPage = 0;  // 0=上次主机，1=全部主机，2=临时直连
+    bool restoreMainWindow = false;
+    int mainWidth = 920, mainHeight = 680;
+    bool mainMaximized = false;
+    int hostPollSeconds = -1;  // -1=保留原 Sunshine 60 秒轮询，0=关闭，正数=全主机
     int adapter = 0;
     int width = 1280;
     int height = 720;
@@ -289,7 +297,7 @@ UiWidget mktitle(const wchar_t* appname);
 UiWidget mkpane();
 UiWidget mkhbox(float gap = 8.0f);
 UiWidget crdgls(bool elevated = false);
-UiWidget setrow(const char* svg, const wchar_t* title, UiWidget ctrl, const wchar_t* tip, UiColor badgebg = {});
+UiWidget setrow(const char* svg, const wchar_t* title, UiWidget ctrl, const wchar_t* tip, UiColor badgebg = {}, UiWidget leading = 0);
 UiWidget navgrp(const char* svg, const wchar_t* title, bool expanded);
 void navgrpset(UiWidget hdr, bool expanded);
 UiWidget navitem(const char* svg, const wchar_t* title, bool hasdot, int state, bool sel);
@@ -297,8 +305,13 @@ void navsel(UiWidget row, bool sel, int state);
 UiWidget sttspill(const wchar_t* text, int level);
 void pillupd(UiWidget pill, const wchar_t* text, int level);
 UiWidget mkhero(UiWidget& cta);
-UiWidget moonPoster(const std::wstring& title,const std::wstring& path,bool running);
+UiWidget moonPoster(const std::wstring& title,const std::wstring& path,bool running,HWND hwnd);
+#ifdef MRG_CORE_INTERNALS
+bool drawAppIcon(ui::Renderer& renderer,const D2D1_RECT_F& dest);
+#endif
 bool moonPosterHasArt(UiWidget poster);
+void moonPosterSetRunning(UiWidget poster,bool running);
+bool testMoonPosterResources();
 void herowall(UiWidget hero, int protocol);
 UiWidget mktools();
 UiWidget mktlbtn(const char* svg, const wchar_t* text, const wchar_t* tip);
@@ -315,6 +328,7 @@ void cmbitms(UiWidget box, const std::vector<std::wstring>& items, int sel);
 UiWidget tgglw(const wchar_t* text);
 UiWidget prgss();
 UiWidget scrlv();
+UiWidget moonGalleryScroll();
 UiWidget lbl(UiWidget parent, const wchar_t* text, float size, UiColor color, bool bold = false);
 UiWidget lblmono(UiWidget parent, const wchar_t* text, float size, UiColor color);
 void mnlbltxt(UiWidget label, const std::wstring& text);

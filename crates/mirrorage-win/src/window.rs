@@ -219,9 +219,18 @@ impl Window {
     where
         F: FnMut(WindowEvent) + 'static,
     {
-        let width = i32::try_from(width).map_err(|_| WinError::InvalidArgument("窗口宽度过大"))?;
-        let height =
-            i32::try_from(height).map_err(|_| WinError::InvalidArgument("窗口高度过大"))?;
+        let width = i32::try_from(width).map_err(|_| {
+            WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "窗口宽度过大",
+                "Window width too large",
+            ))
+        })?;
+        let height = i32::try_from(height).map_err(|_| {
+            WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "窗口高度过大",
+                "Window height too large",
+            ))
+        })?;
 
         let instance = unsafe { GetModuleHandleW(None)? };
         register_class(instance)?;
@@ -241,8 +250,18 @@ impl Window {
 
         let context = Box::into_raw(Box::new(WindowContext {
             events: Box::new(events),
-            width: u32::try_from(width).map_err(|_| WinError::InvalidArgument("窗口宽度非法"))?,
-            height: u32::try_from(height).map_err(|_| WinError::InvalidArgument("窗口高度非法"))?,
+            width: u32::try_from(width).map_err(|_| {
+                WinError::InvalidArgument(mirrorage_core::locale::tr(
+                    "窗口宽度非法",
+                    "Invalid window width",
+                ))
+            })?,
+            height: u32::try_from(height).map_err(|_| {
+                WinError::InvalidArgument(mirrorage_core::locale::tr(
+                    "窗口高度非法",
+                    "Invalid window height",
+                ))
+            })?,
             buttons: 0,
             held_keys: Vec::new(),
             display_key: false,
@@ -484,10 +503,18 @@ impl Window {
                         )
                     } {
                         Ok(hook) => self.key_hook = Some(hook),
-                        Err(error) => eprintln!("安装系统快捷键钩子失败: {error}"),
+                        Err(error) => mirrorage_core::loc!(
+                            eprintln,
+                            "安装系统快捷键钩子失败: {error}",
+                            "Failed to install system shortcut hook: {error}"
+                        ),
                     }
                 }
-                Err(error) => eprintln!("获取当前模块句柄失败: {error}"),
+                Err(error) => mirrorage_core::loc!(
+                    eprintln,
+                    "获取当前模块句柄失败: {error}",
+                    "Failed to obtain current module handle: {error}"
+                ),
             }
         }
     }

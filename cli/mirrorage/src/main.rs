@@ -59,7 +59,12 @@ fn main() -> Result<()> {
         (&options.import_cursor_theme, &options.cursor_theme_out)
     {
         let count = cursor_theme::import_cursor_theme(source, destination)?;
-        println!("已导入 {count} 套光标主题至 {}", destination.display());
+        mirrorage_core::loc!(
+            println,
+            "已导入 {count} 套光标主题至 {}",
+            "Imported {count} cursor themes into {}",
+            destination.display()
+        );
         return Ok(());
     }
     if options.probe {
@@ -82,7 +87,11 @@ fn run_live(options: &Options) -> Result<()> {
             Err(error) if attempt < options.retries => {
                 attempt += 1;
                 let delay = retry_delay(attempt);
-                eprintln!("会话失败: {error:#}；{delay:?} 后进行第 {attempt} 次重连");
+                mirrorage_core::loc!(
+                    eprintln,
+                    "会话失败: {error:#}；{delay:?} 后进行第 {attempt} 次重连",
+                    "Session failed: {error:#}; reconnect attempt {attempt} in {delay:?}"
+                );
                 std::thread::sleep(delay);
             }
             Err(error) => return Err(error),

@@ -44,7 +44,7 @@ impl CursorImage {
 #[derive(Debug, thiserror::Error)]
 pub enum CursorError {
     /// 尺寸无效或超限。
-    #[error("光标尺寸无效: {width}x{height}")]
+    #[error("{_mrg_l0}{width}x{height}", _mrg_l0 = mirrorage_core::locale::tr("光标尺寸无效: ", "Invalid cursor dimensions: "))]
     InvalidSize {
         /// 宽。
         width: u32,
@@ -52,10 +52,10 @@ pub enum CursorError {
         height: u32,
     },
     /// 解压失败。
-    #[error("光标解压失败: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("光标解压失败: ", "Cursor decompression failed: "))]
     Inflate(#[from] std::io::Error),
     /// 解压长度不符。
-    #[error("光标解压长度 {actual} 与声明 {expected} 不符")]
+    #[error("{_mrg_l0}{actual}{_mrg_l1}{expected}{_mrg_l2}", _mrg_l0 = mirrorage_core::locale::tr("光标解压长度 ", "Cursor decompressed length "), _mrg_l1 = mirrorage_core::locale::tr(" 与声明 ", " differs from declared "), _mrg_l2 = mirrorage_core::locale::tr(" 不符", ""))]
     InflateLength {
         /// 期望长度。
         expected: usize,

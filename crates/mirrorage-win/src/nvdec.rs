@@ -197,17 +197,29 @@ impl Renderer {
         count: u8,
     ) -> Result<RenderSession> {
         if window.0.is_null() {
-            return Err(WinError::InvalidArgument("窗口句柄为空"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "窗口句柄为空",
+                "Null window handle",
+            )));
         }
         if adapter < 0 {
-            return Err(WinError::InvalidArgument("适配器序号不能为负"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "适配器序号不能为负",
+                "Adapter index must be non-negative",
+            )));
         }
         if clock_rate <= 0 {
-            return Err(WinError::InvalidArgument("时钟频率必须大于 0"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "时钟频率必须大于 0",
+                "Clock frequency must be positive",
+            )));
         }
         let config = build_parameter_sets_annex_b(parameter_sets);
         if config.is_empty() {
-            return Err(WinError::InvalidArgument("缺少视频参数集"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "缺少视频参数集",
+                "Video parameter sets missing",
+            )));
         }
 
         let Self {
@@ -239,7 +251,11 @@ impl Renderer {
                 None,
             )
         } else {
-            let (open, push) = bands.ok_or(WinError::InvalidArgument("渲染 DLL 缺少多条带接口"))?;
+            let (open, push) =
+                bands.ok_or(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                    "渲染 DLL 缺少多条带接口",
+                    "Renderer DLL lacks multi-band support",
+                )))?;
             let handle = unsafe {
                 open(
                     window,
@@ -254,7 +270,10 @@ impl Renderer {
             (handle, Some(push))
         };
         if handle.is_null() {
-            return Err(WinError::Renderer("rndopen 返回空句柄".into()));
+            return Err(WinError::Renderer(
+                mirrorage_core::locale::tr("rndopen 返回空句柄", "rndopen returned a null handle")
+                    .into(),
+            ));
         }
 
         Ok(RenderSession {
@@ -304,12 +323,19 @@ impl DecodeSession {
     pub fn feed(&self, data: &[u8], pts: i64, sync: bool) -> Result<i32> {
         self.ensure_thread()?;
         if data.is_empty() {
-            return Err(WinError::InvalidArgument("访问单元为空"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "访问单元为空",
+                "Empty access unit",
+            )));
         }
         let flags = if sync { 1 } else { 0 };
         let result = unsafe { (self.feed)(self.handle, data.as_ptr(), data.len(), pts, flags) };
         if result < 0 {
-            return Err(WinError::Renderer(format!("nvdfeed 失败: {result}")));
+            return Err(WinError::Renderer(mirrorage_core::loc!(
+                format,
+                "nvdfeed 失败: {result}",
+                "nvdfeed failed: {result}"
+            )));
         }
         Ok(result)
     }
@@ -319,7 +345,11 @@ impl DecodeSession {
         self.ensure_thread()?;
         let result = unsafe { (self.feed)(self.handle, std::ptr::null(), 0, 0, 0) };
         if result < 0 {
-            return Err(WinError::Renderer(format!("nvddrain 失败: {result}")));
+            return Err(WinError::Renderer(mirrorage_core::loc!(
+                format,
+                "nvddrain 失败: {result}",
+                "nvddrain failed: {result}"
+            )));
         }
         Ok(result)
     }
@@ -388,14 +418,23 @@ impl Decoder {
         parameter_sets: &[Vec<u8>],
     ) -> Result<DecodeSession> {
         if adapter < 0 {
-            return Err(WinError::InvalidArgument("适配器序号不能为负"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "适配器序号不能为负",
+                "Adapter index must be non-negative",
+            )));
         }
         if clock_rate <= 0 {
-            return Err(WinError::InvalidArgument("时钟频率必须大于 0"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "时钟频率必须大于 0",
+                "Clock frequency must be positive",
+            )));
         }
         let config = build_parameter_sets_annex_b(parameter_sets);
         if config.is_empty() {
-            return Err(WinError::InvalidArgument("缺少视频参数集"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "缺少视频参数集",
+                "Video parameter sets missing",
+            )));
         }
 
         let Self {
@@ -418,7 +457,10 @@ impl Decoder {
             )
         };
         if handle.is_null() {
-            return Err(WinError::Renderer("nvdopen 返回空句柄".into()));
+            return Err(WinError::Renderer(
+                mirrorage_core::locale::tr("nvdopen 返回空句柄", "nvdopen returned a null handle")
+                    .into(),
+            ));
         }
         Ok(DecodeSession {
             _library: library,
@@ -478,12 +520,19 @@ impl RenderSession {
     pub fn push(&self, data: &[u8], pts: i64, sync: bool) -> Result<i32> {
         self.ensure_thread()?;
         if data.is_empty() {
-            return Err(WinError::InvalidArgument("访问单元为空"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "访问单元为空",
+                "Empty access unit",
+            )));
         }
         let flags = if sync { 1 } else { 0 };
         let result = unsafe { (self.push)(self.handle, data.as_ptr(), data.len(), pts, flags) };
         if result < 0 {
-            return Err(WinError::Renderer(format!("rndpush 失败: {result}")));
+            return Err(WinError::Renderer(mirrorage_core::loc!(
+                format,
+                "rndpush 失败: {result}",
+                "rndpush failed: {result}"
+            )));
         }
         Ok(result)
     }
@@ -492,11 +541,17 @@ impl RenderSession {
     pub fn psh_band(&self, data: &[u8], pts: i64, sync: bool, band: u32, end: bool) -> Result<i32> {
         self.ensure_thread()?;
         if data.is_empty() {
-            return Err(WinError::InvalidArgument("视频条带为空"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "视频条带为空",
+                "Empty video band",
+            )));
         }
         let push = self
             .band_push
-            .ok_or(WinError::InvalidArgument("未启用多条带解码"))?;
+            .ok_or(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "未启用多条带解码",
+                "Multi-band decoding is disabled",
+            )))?;
         let result = unsafe {
             push(
                 self.handle,
@@ -509,7 +564,11 @@ impl RenderSession {
             )
         };
         if result < 0 {
-            return Err(WinError::Renderer(format!("rndbpush 失败: {result}")));
+            return Err(WinError::Renderer(mirrorage_core::loc!(
+                format,
+                "rndbpush 失败: {result}",
+                "rndbpush failed: {result}"
+            )));
         }
         Ok(result)
     }
@@ -519,7 +578,11 @@ impl RenderSession {
         self.ensure_thread()?;
         let result = unsafe { (self.drain)(self.handle) };
         if result < 0 {
-            return Err(WinError::Renderer(format!("rnddrain 失败: {result}")));
+            return Err(WinError::Renderer(mirrorage_core::loc!(
+                format,
+                "rnddrain 失败: {result}",
+                "rnddrain failed: {result}"
+            )));
         }
         Ok(result)
     }
@@ -535,11 +598,18 @@ impl RenderSession {
     pub fn resize(&self, width: u32, height: u32) -> Result<()> {
         self.ensure_thread()?;
         if width == 0 || height == 0 {
-            return Err(WinError::InvalidArgument("交换链尺寸必须大于 0"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "交换链尺寸必须大于 0",
+                "Swap-chain dimensions must be positive",
+            )));
         }
         let result = unsafe { (self.resize)(self.handle, width, height) };
         if result < 0 {
-            return Err(WinError::Renderer(format!("rndresize 失败: {result}")));
+            return Err(WinError::Renderer(mirrorage_core::loc!(
+                format,
+                "rndresize 失败: {result}",
+                "rndresize failed: {result}"
+            )));
         }
         Ok(())
     }

@@ -9,6 +9,7 @@ Mirrorage 的 Rust 后端与 Windows GUI 随本仓库分发。项目许可见 [A
 | iwmeiUI_WIN | 经授权收录 `82637ccd9a6b82bee86a5c8496f347a9abef0da6` 的构建所需源码 | [AGPL-3.0-or-later](vendor/iwmeiui/LICENSE) |
 | Core UI | [原始提交](https://github.com/ghboke/core-ui/tree/1840d689b51a32d392dbf06b8d594aef96696a80)，已应用 `vendor/iwmeiui/cmake/core-ui-native.patch` | [MIT](vendor/core-ui/LICENSE) |
 | LunaSVG 与 PlutoVG | 随 Core UI 提供，保持其嵌入目录结构 | [LunaSVG MIT](vendor/core-ui/third_party/lunasvg/LICENSE)、[PlutoVG MIT](vendor/core-ui/third_party/lunasvg/plutovg/LICENSE) |
+| MingCute Icons | [MingCute Design / mingcute-icons](https://github.com/mingcute-design/mingcute-icons)，SVG 图标路径集成于 `gui/src/icons.h` | [Apache-2.0](https://github.com/mingcute-design/mingcute-icons/blob/main/LICENSE)（随包提供 Apache-2.0 完整文本） |
 | IronRDP | [原始提交](https://github.com/Devolutions/IronRDP/tree/814816c0dd61f7dd3a1833240368ffcd057b1acb)，两个 UDP crate 收录在 `vendor/` | [ironrdp-rdpeudp MIT](vendor/ironrdp-rdpeudp/LICENSE-MIT) / [Apache-2.0](vendor/ironrdp-rdpeudp/LICENSE-APACHE)、[ironrdp-rdpeudp-tokio MIT](vendor/ironrdp-rdpeudp-tokio/LICENSE-MIT) / [Apache-2.0](vendor/ironrdp-rdpeudp-tokio/LICENSE-APACHE) |
 | FFmpeg 9.1 | [原始提交](https://github.com/FFmpeg/FFmpeg/commit/74e4393595cf2b5857f0da925c4e0dd74ea306e5)，硬解兼容改动见 `windows/ffmpeg/patches/` | [LGPL-2.1-or-later](LICENSES/FFmpeg-LGPL-2.1.txt) |
 

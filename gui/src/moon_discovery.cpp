@@ -3,6 +3,7 @@
 #define UNICODE
 #endif
 #include <winsock2.h>
+#include "mrg_locale.h"
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <windns.h>
@@ -180,7 +181,7 @@ std::wstring managementUrl(std::wstring host, int streamPort) {
 
 MoonLanResult moonDiscoverLan() {
     Net network;
-    if (network.result) return {{},L"Windows 套接字初始化失败，可手动添加主机。"};
+    if (network.result) return {{},tr(L"Windows 套接字初始化失败，可手动添加主机。",L"Windows networking initialization failed. Add the host manually.")};
     auto scan=std::make_shared<Scan>();
     auto browse=std::make_shared<Browse>();
     browse->state=scan;
@@ -190,7 +191,7 @@ MoonLanResult moonDiscoverLan() {
     const auto status=DnsServiceBrowse(&b,&browse->cancel);
     if (status!=DNS_REQUEST_PENDING) {
         delete static_cast<std::shared_ptr<Browse>*>(b.pQueryContext);
-        return {{},L"Windows mDNS 服务未能开始发现（"+std::to_wstring(status)+L"），可手动添加主机。"};
+        return {{},tr(L"Windows mDNS 服务未能开始发现（",L"Windows mDNS discovery could not start (")+std::to_wstring(status)+tr(L"），可手动添加主机。",L"). Add the host manually.")};
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(2500));
     DnsServiceBrowseCancel(&browse->cancel);
@@ -217,24 +218,24 @@ MoonLanResult moonDiscoverLan() {
         scan->changed.wait_for(lock,std::chrono::seconds(2),[&]{return !scan->pending;});
         for (const auto& r:resolves) if(!r->done) unfinished.push_back(r);
         for (const auto& e:scan->found) out.hosts.push_back(e.second);
-        if (out.hosts.empty() && scan->error) out.message=L"发现服务返回错误 "+std::to_wstring(scan->error)+L"；可手动添加主机。";
+        if (out.hosts.empty() && scan->error) out.message=tr(L"发现服务返回错误 ",L"Discovery service returned error ")+std::to_wstring(scan->error)+tr(L"；可手动添加主机。",L"; add the host manually.");
     }
     for(auto& r:unfinished) DnsServiceResolveCancel(&r->cancel);
-    if(out.message.empty()) out.message=out.hosts.empty()?L"此局域网没有发现 Sunshine 广播。可输入主机地址和端口手动添加。":L"找到 "+std::to_wstring(out.hosts.size())+L" 台广播串流服务的主机。";
+    if(out.message.empty()) out.message=out.hosts.empty()?tr(L"此局域网没有发现 Sunshine 广播。可输入主机地址和端口手动添加。",L"No Sunshine broadcasts detected on this network. Enter the host address and port manually."):tr(L"找到 ",L"Found ")+std::to_wstring(out.hosts.size())+tr(L" 台广播串流服务的主机。",L" hosts advertising streaming services.");
     return out;
 }
 
 MoonReply moonWake(const std::wstring& macAddress) {
     std::array<unsigned char,102> packet{};
-    if(!moonlan::makeWakePacket(macAddress,packet)) return reply(false,L"需要主机网卡的有效单播 MAC，例如 02:11:22:33:44:55。");
+    if(!moonlan::makeWakePacket(macAddress,packet)) return reply(false,tr(L"需要主机网卡的有效单播 MAC，例如 02:11:22:33:44:55。",L"A valid unicast host MAC is required, e.g. 02:11:22:33:44:55."));
     Net net;
-    if(net.result) return reply(false,L"Windows 套接字初始化失败。");
+    if(net.result) return reply(false,tr(L"Windows 套接字初始化失败。",L"Windows networking initialization failed."));
     ULONG size=0;
     constexpr ULONG flags=GAA_FLAG_SKIP_ANYCAST|GAA_FLAG_SKIP_MULTICAST|GAA_FLAG_SKIP_DNS_SERVER;
-    if(GetAdaptersAddresses(AF_INET,flags,nullptr,nullptr,&size)!=ERROR_BUFFER_OVERFLOW || !size) return reply(false,L"没有找到可用的 IPv4 局域网接口。");
+    if(GetAdaptersAddresses(AF_INET,flags,nullptr,nullptr,&size)!=ERROR_BUFFER_OVERFLOW || !size) return reply(false,tr(L"没有找到可用的 IPv4 局域网接口。",L"No available IPv4 LAN interface."));
     std::vector<unsigned char> buffer(size);
     auto* adapter=reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
-    if(GetAdaptersAddresses(AF_INET,flags,nullptr,adapter,&size)!=NO_ERROR) return reply(false,L"读取局域网接口失败。");
+    if(GetAdaptersAddresses(AF_INET,flags,nullptr,adapter,&size)!=NO_ERROR) return reply(false,tr(L"读取局域网接口失败。",L"Cannot read LAN interfaces."));
     int sent=0;
     std::set<ULONG> destinations;
     for(auto *a=adapter;a;a=a->Next) {
@@ -257,13 +258,13 @@ MoonReply moonWake(const std::wstring& macAddress) {
             closesocket(sock);
         }
     }
-    return sent?reply(true,L"已向局域网发送唤醒包。主机上线后请刷新连接状态。"):reply(false,L"没有可发送唤醒包的有线或无线局域网接口。");
+    return sent?reply(true,tr(L"已向局域网发送唤醒包。主机上线后请刷新连接状态。",L"Wake packet sent. Refresh host status after it wakes.")):reply(false,tr(L"没有可发送唤醒包的有线或无线局域网接口。",L"No Ethernet or Wi-Fi LAN interface can send wake packets."));
 }
 MoonReply moonManagePairing(const std::wstring& host,int streamPort) {
     const auto url=moonlan::managementUrl(host,streamPort);
-    if(url.empty()) return reply(false,L"主机地址或端口无效。");
+    if(url.empty()) return reply(false,tr(L"主机地址或端口无效。",L"Invalid host address or port."));
     auto result=ShellExecuteW(nullptr,L"open",url.c_str(),nullptr,nullptr,SW_SHOWNORMAL);
-    if (reinterpret_cast<INT_PTR>(result)<=32) return reply(false,L"无法打开 Sunshine 管理页面："+url);
-    return reply(true,L"已打开 Sunshine 管理页。请登录并只撤销此客户端；如果主机禁止远程管理，请在主机上操作。");
+    if (reinterpret_cast<INT_PTR>(result)<=32) return reply(false,tr(L"无法打开 Sunshine 管理页面：",L"Cannot open Sunshine administration: ")+url);
+    return reply(true,tr(L"已打开 Sunshine 管理页。请登录并只撤销此客户端；如果主机禁止远程管理，请在主机上操作。",L"Sunshine administration page opened. Sign in and revoke this client only; if remote management is disabled, use the host PC."));
 }
 }

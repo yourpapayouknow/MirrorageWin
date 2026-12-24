@@ -177,7 +177,7 @@ impl PerfMonitor {
 
         let mut rows = Vec::with_capacity(7);
         rows.push(HudRow {
-            label: "Latency".into(),
+            label: mirrorage_core::locale::tr("延迟", "Latency").into(),
             value: fmt_ms(total_latency),
             tone: tone_of(total_latency, 100.0, 200.0),
         });
@@ -187,29 +187,29 @@ impl PerfMonitor {
             tone: tone_of(self.remote_ms, 50.0, 100.0),
         });
         rows.push(HudRow {
-            label: "  Network".into(),
+            label: mirrorage_core::locale::tr("  网络", "  Network").into(),
             value: fmt_ms(network_ms),
             tone: tone_of(network_ms, 25.0, 50.0),
         });
         rows.push(HudRow {
-            label: "  This PC".into(),
+            label: mirrorage_core::locale::tr("  本机", "  This PC").into(),
             value: fmt_ms(self.device_ms),
             tone: tone_of(self.device_ms, 2000.0 / 60.0, STUTTER_SECONDS * 1000.0),
         });
         rows.push(HudRow {
-            label: "Bitrate".into(),
+            label: mirrorage_core::locale::tr("码率", "Bitrate").into(),
             value: fmt_bitrate(bits_per_sec),
             tone: HudTone::Normal,
         });
         if input.udp_packets.is_some() {
             rows.push(HudRow {
-                label: "Packet Loss".into(),
+                label: mirrorage_core::locale::tr("丢包率", "Packet Loss").into(),
                 value: loss_ratio.map_or_else(|| "—".into(), |v| format!("{:.1}%", v * 100.0)),
                 tone: tone_of(loss_ratio, 0.01, 0.05),
             });
         }
         rows.push(HudRow {
-            label: "Stutters".into(),
+            label: mirrorage_core::locale::tr("卡顿", "Stutters").into(),
             value: stutters.to_string(),
             tone: tone_of(Some(stutters as f64), 1.0, 10.0),
         });

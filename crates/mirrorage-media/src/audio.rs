@@ -97,7 +97,13 @@ impl AudioOrder {
         else {
             return;
         };
-        let held = self.held.remove(&sequence).expect("已找到待排序包");
+        let held = self
+            .held
+            .remove(&sequence)
+            .expect(mirrorage_core::locale::tr(
+                "已找到待排序包",
+                "Reordered packet found",
+            ));
         let lost = sequence.wrapping_sub(self.next);
         self.next = sequence;
         self.dlvr(held.data, held.timestamp, lost, emit);

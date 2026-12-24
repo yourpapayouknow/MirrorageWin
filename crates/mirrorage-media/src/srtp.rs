@@ -31,8 +31,13 @@ impl Keys {
         let cipher_key: [u8; 32] = derive(master, label);
         let auth_key: [u8; 20] = derive(master, label.wrapping_add(1));
         let salt: [u8; SALT_LEN] = derive(master, label.wrapping_add(2));
-        let cipher = Aes256::new_from_slice(&cipher_key).expect("固定 AES-256 密钥");
-        let mac = <Hmac<Sha1> as Mac>::new_from_slice(&auth_key).expect("固定 HMAC 密钥");
+        let cipher = Aes256::new_from_slice(&cipher_key).expect(mirrorage_core::locale::tr(
+            "固定 AES-256 密钥",
+            "Fixed AES-256 key",
+        ));
+        let mac = <Hmac<Sha1> as Mac>::new_from_slice(&auth_key).expect(
+            mirrorage_core::locale::tr("固定 HMAC 密钥", "Fixed HMAC key"),
+        );
         Self { cipher, mac, salt }
     }
 
@@ -74,7 +79,10 @@ impl Keys {
 
 /// AES-256-CTR 密钥派生。
 fn derive<const N: usize>(master: &[u8; 46], label: u8) -> [u8; N] {
-    let cipher = Aes256::new_from_slice(&master[..32]).expect("固定 AES-256 主密钥");
+    let cipher = Aes256::new_from_slice(&master[..32]).expect(mirrorage_core::locale::tr(
+        "固定 AES-256 主密钥",
+        "Fixed AES-256 master key",
+    ));
     let mut iv = [0_u8; 16];
     iv[..SALT_LEN].copy_from_slice(&master[32..46]);
     iv[7] ^= label;
@@ -276,7 +284,9 @@ impl SrtpSender {
     /// 保护一个 RTP 包。
     pub fn protect(&mut self, payload: &[u8], timestamp: u32, marker: bool) -> Result<Vec<u8>> {
         if payload.len() > 65_000 {
-            return Err(MediaStreamError::Srtp("RTP 负载过大".into()));
+            return Err(MediaStreamError::Srtp(
+                mirrorage_core::locale::tr("RTP 负载过大", "RTP payload too large").into(),
+            ));
         }
         let mut output = Vec::with_capacity(12 + payload.len() + AUTH_TAG_LEN);
         output.push(0x80);

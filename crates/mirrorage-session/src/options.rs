@@ -94,13 +94,17 @@ impl SessionOptions {
     /// 校验参数。
     pub fn validate(&self) -> Result<(), String> {
         if self.host.is_empty() {
-            return Err("主机不能为空".into());
+            return Err(mirrorage_core::locale::tr("主机不能为空", "Host cannot be empty").into());
         }
         if self.port == 0 {
-            return Err("端口不能为 0".into());
+            return Err(mirrorage_core::locale::tr("端口不能为 0", "Port cannot be 0").into());
         }
         if self.encodings.is_empty() {
-            return Err("编码列表不能为空".into());
+            return Err(mirrorage_core::locale::tr(
+                "编码列表不能为空",
+                "Encoding list cannot be empty",
+            )
+            .into());
         }
         match self.auth {
             AuthMode::Account => self

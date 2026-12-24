@@ -58,10 +58,13 @@ pub struct ServerError {
 
 impl fmt::Display for ServerError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
+        mirrorage_core::loc!(
+            write,
             formatter,
             "服务器拒绝媒体流（类型 {}，子码 {}）",
-            self.kind, self.sub_code
+            "Server rejected media stream (type {}, subcode {})",
+            self.kind,
+            self.sub_code
         )
     }
 }
@@ -82,21 +85,38 @@ pub enum MediaReply {
 /// 解析媒体流控制负载；输入包含 2 字节长度前缀。
 pub fn parse_reply(payload: &[u8]) -> Result<MediaReply> {
     if payload.len() < 2 {
-        return Err(MediaError::Protocol("媒体回复缺少长度".into()));
+        return Err(MediaError::Protocol(
+            mirrorage_core::locale::tr("媒体回复缺少长度", "Media response is missing its length")
+                .into(),
+        ));
     }
     let size = usize::from(u16::from_be_bytes([payload[0], payload[1]]));
     if size < 8 {
-        return Err(MediaError::Protocol("媒体回复短于 8 字节头".into()));
+        return Err(MediaError::Protocol(
+            mirrorage_core::locale::tr(
+                "媒体回复短于 8 字节头",
+                "Media response shorter than 8-byte header",
+            )
+            .into(),
+        ));
     }
     if payload.len() < 2 + size {
-        return Err(MediaError::Protocol("媒体回复被截断".into()));
+        return Err(MediaError::Protocol(
+            mirrorage_core::locale::tr("媒体回复被截断", "Media response truncated").into(),
+        ));
     }
     let body = &payload[2..2 + size];
     let kind = u16::from_be_bytes([body[0], body[1]]);
     match kind {
         1 => {
             if body.len() < 26 {
-                return Err(MediaError::Protocol("端口回复不足 26 字节".into()));
+                return Err(MediaError::Protocol(
+                    mirrorage_core::locale::tr(
+                        "端口回复不足 26 字节",
+                        "Port response shorter than 26 bytes",
+                    )
+                    .into(),
+                ));
             }
             let leg = |offset: usize| Leg {
                 port: u16::from_be_bytes([body[offset], body[offset + 1]]),
@@ -111,7 +131,13 @@ pub fn parse_reply(payload: &[u8]) -> Result<MediaReply> {
         }
         2 => {
             if body.len() < 18 {
-                return Err(MediaError::Protocol("Answer 回复不足 18 字节头".into()));
+                return Err(MediaError::Protocol(
+                    mirrorage_core::locale::tr(
+                        "Answer 回复不足 18 字节头",
+                        "Answer response shorter than 18-byte header",
+                    )
+                    .into(),
+                ));
             }
             let audio_length = usize::from(u16::from_be_bytes([body[8], body[9]]));
             let video_length = usize::from(u16::from_be_bytes([body[10], body[11]]));
@@ -120,9 +146,17 @@ pub fn parse_reply(payload: &[u8]) -> Result<MediaReply> {
                 .checked_add(audio_length)
                 .and_then(|value| value.checked_add(video_length))
                 .and_then(|value| value.checked_add(video2_length))
-                .ok_or_else(|| MediaError::Protocol("Answer 长度溢出".into()))?;
+                .ok_or_else(|| {
+                    MediaError::Protocol(
+                        mirrorage_core::locale::tr("Answer 长度溢出", "Answer length overflow")
+                            .into(),
+                    )
+                })?;
             if body.len() < total {
-                return Err(MediaError::Protocol("Answer 回复被截断".into()));
+                return Err(MediaError::Protocol(
+                    mirrorage_core::locale::tr("Answer 回复被截断", "Answer response truncated")
+                        .into(),
+                ));
             }
             let video_start = 18 + audio_length;
             let video_end = video_start + video_length;
@@ -132,14 +166,24 @@ pub fn parse_reply(payload: &[u8]) -> Result<MediaReply> {
         }
         3 => {
             if body.len() < 16 {
-                return Err(MediaError::Protocol("错误回复不足 16 字节".into()));
+                return Err(MediaError::Protocol(
+                    mirrorage_core::locale::tr(
+                        "错误回复不足 16 字节",
+                        "Error response shorter than 16 bytes",
+                    )
+                    .into(),
+                ));
             }
             Ok(MediaReply::Error(ServerError {
                 kind: read_u32(body, 8),
                 sub_code: read_u32(body, 12),
             }))
         }
-        other => Err(MediaError::Protocol(format!("未知媒体回复类型 {other}"))),
+        other => Err(MediaError::Protocol(mirrorage_core::loc!(
+            format,
+            "未知媒体回复类型 {other}",
+            "Unknown media response type {other}"
+        ))),
     }
 }
 
@@ -169,14 +213,27 @@ fn parse_video_answer(blob: &[u8]) -> Result<Answer> {
         return Ok(Answer::default());
     };
     Ok(Answer {
-        ssrc: u32::try_from(protobuf::uint(stream, 1).unwrap_or(0))
-            .map_err(|_| MediaError::Protocol("Answer SSRC 溢出".into()))?,
-        width: u32::try_from(protobuf::uint(stream, 4).unwrap_or(0))
-            .map_err(|_| MediaError::Protocol("Answer 宽度溢出".into()))?,
-        height: u32::try_from(protobuf::uint(stream, 5).unwrap_or(0))
-            .map_err(|_| MediaError::Protocol("Answer 高度溢出".into()))?,
-        tiles_per_frame: u32::try_from(protobuf::uint(stream, 6).unwrap_or(0))
-            .map_err(|_| MediaError::Protocol("Answer 条带数溢出".into()))?,
+        ssrc: u32::try_from(protobuf::uint(stream, 1).unwrap_or(0)).map_err(|_| {
+            MediaError::Protocol(
+                mirrorage_core::locale::tr("Answer SSRC 溢出", "Answer SSRC overflow").into(),
+            )
+        })?,
+        width: u32::try_from(protobuf::uint(stream, 4).unwrap_or(0)).map_err(|_| {
+            MediaError::Protocol(
+                mirrorage_core::locale::tr("Answer 宽度溢出", "Answer width overflow").into(),
+            )
+        })?,
+        height: u32::try_from(protobuf::uint(stream, 5).unwrap_or(0)).map_err(|_| {
+            MediaError::Protocol(
+                mirrorage_core::locale::tr("Answer 高度溢出", "Answer height overflow").into(),
+            )
+        })?,
+        tiles_per_frame: u32::try_from(protobuf::uint(stream, 6).unwrap_or(0)).map_err(|_| {
+            MediaError::Protocol(
+                mirrorage_core::locale::tr("Answer 条带数溢出", "Answer band count overflow")
+                    .into(),
+            )
+        })?,
         ltrp_enabled: protobuf::uint(stream, 7).map(|value| value != 0),
     })
 }
@@ -189,7 +246,15 @@ fn media_blob_from_plist(blob: &[u8]) -> Result<Option<Vec<u8>>> {
         let data = dictionary
             .get(BLOB_KEY)
             .and_then(Value::as_data)
-            .ok_or_else(|| MediaError::Protocol("Answer plist 缺少媒体 blob".into()))?;
+            .ok_or_else(|| {
+                MediaError::Protocol(
+                    mirrorage_core::locale::tr(
+                        "Answer plist 缺少媒体 blob",
+                        "Answer plist is missing media blob",
+                    )
+                    .into(),
+                )
+            })?;
         return Ok(Some(data.to_vec()));
     }
     if let Some(index) = find(blob, b"bplist")
@@ -199,7 +264,15 @@ fn media_blob_from_plist(blob: &[u8]) -> Result<Option<Vec<u8>>> {
         let data = dictionary
             .get(BLOB_KEY)
             .and_then(Value::as_data)
-            .ok_or_else(|| MediaError::Protocol("Answer plist 缺少媒体 blob".into()))?;
+            .ok_or_else(|| {
+                MediaError::Protocol(
+                    mirrorage_core::locale::tr(
+                        "Answer plist 缺少媒体 blob",
+                        "Answer plist is missing media blob",
+                    )
+                    .into(),
+                )
+            })?;
         return Ok(Some(data.to_vec()));
     }
     Ok(None)

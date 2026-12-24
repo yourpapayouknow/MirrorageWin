@@ -108,12 +108,12 @@ MoonReply moonPrepare(const HostPrf &p) {
         const auto it = p.ml.advanced.find(utftow(key));
         const auto val = it == p.ml.advanced.end() ? std::string(item.normal) : wtoutf(it->second);
         if (!valid(val, item))
-            return status(false, L"Moonlight 参数无效：" + utftow(key));
+            return status(false, tr(L"Moonlight 参数无效：",L"Invalid Moonlight option: ") + utftow(key));
         values[key] = val;
     }
     for (const auto &kv : p.ml.advanced)
         if (values.find(wtoutf(kv.first)) == values.end())
-            return status(false, L"未知 Moonlight 参数：" + kv.first);
+            return status(false, tr(L"未知 Moonlight 参数：",L"Unknown Moonlight option: ") + kv.first);
     if (p.ml.hdr && values.at("hdrbrightnessmode") == "2") {
         const auto brightness = [&](const char *key) {
             std::istringstream in(values.at(key));
@@ -124,15 +124,15 @@ MoonReply moonPrepare(const HostPrf &p) {
         };
         const auto average = brightness("hdrmaxaveragebrightness");
         if (brightness("hdrminbrightness") > average || average > brightness("hdrmaxbrightness"))
-            return status(false, L"HDR 手动亮度须满足：最低亮度 ≤ 最大全屏平均亮度 ≤ 峰值亮度");
+            return status(false, tr(L"HDR 手动亮度须满足：最低亮度 ≤ 最大全屏平均亮度 ≤ 峰值亮度",L"HDR brightness must satisfy minimum ≤ full-frame average maximum ≤ peak"));
     }
-    return status(true, L"设置已验证");
+    return status(true, tr(L"设置已验证",L"Settings verified"));
 }
 
 // Pairing stays in this process. Long-lived streams use the same bundled Rust
 // backend as Apple/RDP. Only public session settings go through its stdin.
 MoonReply moonStart(SessCtx& ctx, const HostPrf& profile, HWND parent, const std::wstring& backend) {
-    if (ctx.running.load()) return status(false,L"已有会话，请先断开");
+    if (ctx.running.load()) return status(false,tr(L"已有会话，请先断开",L"Disconnect the current session first"));
     auto prepared=moonPrepare(profile);if(!prepared.ok)return prepared;
     // Use the first-party worker from this exact package with its native module.
     // Legacy global rustexe often points into an older installation. The explicit
@@ -148,17 +148,17 @@ MoonReply moonStart(SessCtx& ctx, const HostPrf& profile, HWND parent, const std
         if(candidate.is_absolute()&&std::filesystem::is_regular_file(candidate,ec)&&
            std::filesystem::is_regular_file(candidate.parent_path()/L"mirrorage-moon.dll",ec))exe=backend;
     }
-    if(exe.empty())return status(false,L"未找到配套的 Mirrorage 串流后端，请完整解压程序包");
+    if(exe.empty())return status(false,tr(L"未找到配套的 Mirrorage 串流后端，请完整解压程序包",L"Mirrorage streaming backend not found. Extract the complete package."));
     std::string request;
-    try {request=moonEncodeSession(profile)+"\n";} catch(...){return status(false,L"无法编码 Sunshine 会话设置");}
+    try {request=moonEncodeSession(profile)+"\n";} catch(...){return status(false,tr(L"无法编码 Sunshine 会话设置",L"Cannot encode Sunshine session settings"));}
     if(request.size()>65537 || !lchproc(ctx,exe,L"--moon-session",parent,false,false,true))
-        return status(false,L"无法启动 Mirrorage 串流后端");
+        return status(false,tr(L"无法启动 Mirrorage 串流后端",L"Cannot launch Mirrorage streaming backend"));
     bool sent=false;
     {
         std::lock_guard<std::mutex> lock(ctx.mtx);DWORD n=0;
         sent=ctx.hstdin && WriteFile(ctx.hstdin,request.data(),static_cast<DWORD>(request.size()),&n,nullptr) && n==request.size();
     }
-    if(!sent){stpproc(ctx);return status(false,L"无法向 Mirrorage 后端传送配置");}
-    return status(true,L"正在连接 Sunshine");
+    if(!sent){stpproc(ctx);return status(false,tr(L"无法向 Mirrorage 后端传送配置",L"Cannot send settings to Mirrorage backend"));}
+    return status(true,tr(L"正在连接 Sunshine",L"Connecting to Sunshine"));
 }
 } // namespace mrg

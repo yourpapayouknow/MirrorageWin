@@ -30,7 +30,9 @@ fn target(host: &str, port: u16) -> String {
 pub fn save_password(host: &str, port: u16, password: &str) -> Result<()> {
     let target = wide(&target(host, port));
     let mut blob: Vec<u16> = password.encode_utf16().collect();
-    let size = u32::try_from(blob.len() * 2).map_err(|_| WinError::InvalidArgument("密码过长"))?;
+    let size = u32::try_from(blob.len() * 2).map_err(|_| {
+        WinError::InvalidArgument(mirrorage_core::locale::tr("密码过长", "Password too long"))
+    })?;
     let credential = CREDENTIALW {
         Type: CRED_TYPE_GENERIC,
         TargetName: PWSTR(target.as_ptr().cast_mut()),

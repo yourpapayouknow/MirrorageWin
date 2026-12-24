@@ -36,19 +36,19 @@ const RSA_BLOCK_BYTES: usize = 256;
 #[derive(Debug, thiserror::Error)]
 pub enum AuthError {
     /// 服务器拒绝认证。
-    #[error("认证被服务器拒绝（结果 {0}）")]
+    #[error("{_mrg_l0}{0}{_mrg_l1}", _mrg_l0 = mirrorage_core::locale::tr("认证被服务器拒绝（结果 ", "Authentication rejected by server (result "), _mrg_l1 = mirrorage_core::locale::tr("）", ")"))]
     Rejected(u32),
     /// 服务器未提供 SRP 挑战。
-    #[error("服务器未采用 SRP（挑战长度 {0}）")]
+    #[error("{_mrg_l0}{0}{_mrg_l1}", _mrg_l0 = mirrorage_core::locale::tr("服务器未采用 SRP（挑战长度 ", "Server did not use SRP (challenge length "), _mrg_l1 = mirrorage_core::locale::tr("）", ")"))]
     SrpUnavailable(usize),
     /// 协议字段非法。
-    #[error("认证协议错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("认证协议错误: ", "Authentication protocol error: "))]
     Protocol(String),
     /// 密码学操作失败。
-    #[error("密码学操作失败: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("密码学操作失败: ", "Cryptographic operation failed: "))]
     Crypto(String),
     /// 底层 I/O 失败。
-    #[error("I/O 错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("I/O 错误: ", "I/O error: "))]
     Io(#[from] std::io::Error),
 }
 
@@ -107,7 +107,11 @@ impl Credentials {
     pub fn validate_apple(&self) -> Result<()> {
         if self.username.is_empty() || self.password.is_empty() {
             return Err(AuthError::Protocol(
-                "Apple 账号登录需要非空用户名和密码".into(),
+                mirrorage_core::locale::tr(
+                    "Apple 账号登录需要非空用户名和密码",
+                    "Apple account login requires a nonempty username and password",
+                )
+                .into(),
             ));
         }
         validate_credential_block(&self.username, &self.password)
@@ -145,13 +149,17 @@ pub fn authenticate_apple_dh<S: Read + Write>(
     let generator = read_u16_be(stream)?;
     let key_length = usize::from(read_u16_be(stream)?);
     if !(64..=MAX_DH_BYTES).contains(&key_length) {
-        return Err(AuthError::Protocol(format!(
-            "Apple DH 密钥长度 {key_length} 不在 64 到 1024 字节"
+        return Err(AuthError::Protocol(mirrorage_core::loc!(
+            format,
+            "Apple DH 密钥长度 {key_length} 不在 64 到 1024 字节",
+            "Apple DH key length {key_length} is outside 64–1024 bytes"
         )));
     }
     if generator < 2 {
-        return Err(AuthError::Protocol(format!(
-            "Apple DH 生成元 {generator} 小于 2"
+        return Err(AuthError::Protocol(mirrorage_core::loc!(
+            format,
+            "Apple DH 生成元 {generator} 小于 2",
+            "Apple DH generator {generator} is below 2"
         )));
     }
 
@@ -160,12 +168,24 @@ pub fn authenticate_apple_dh<S: Read + Write>(
     let modulus = BigUint::from_bytes_be(&modulus_bytes);
     let server_public = BigUint::from_bytes_be(&server_public_bytes);
     if modulus.bits() < MIN_DH_BITS || !modulus.bit(0) {
-        return Err(AuthError::Protocol("Apple DH 模数过弱或为偶数".into()));
+        return Err(AuthError::Protocol(
+            mirrorage_core::locale::tr(
+                "Apple DH 模数过弱或为偶数",
+                "Apple DH modulus is too weak or even",
+            )
+            .into(),
+        ));
     }
     let one = BigUint::from(1_u8);
     let upper = &modulus - &one;
     if server_public <= one || server_public >= upper {
-        return Err(AuthError::Protocol("Apple DH 服务器公钥越界".into()));
+        return Err(AuthError::Protocol(
+            mirrorage_core::locale::tr(
+                "Apple DH 服务器公钥越界",
+                "Apple DH server public key out of range",
+            )
+            .into(),
+        ));
     }
 
     let mut private_bytes = Zeroizing::new(vec![0_u8; key_length * 2]);
@@ -196,8 +216,11 @@ pub fn authenticate_apple_srp<S: Read + Write>(
     password: &str,
 ) -> Result<AuthOutcome> {
     let identity = srp_identity_message(username)?;
-    let length = u32::try_from(identity.len())
-        .map_err(|_| AuthError::Protocol("SRP 身份消息过长".into()))?;
+    let length = u32::try_from(identity.len()).map_err(|_| {
+        AuthError::Protocol(
+            mirrorage_core::locale::tr("SRP 身份消息过长", "SRP identity message too long").into(),
+        )
+    })?;
     let mut message = Vec::with_capacity(5 + identity.len());
     message.push(SecurityType::APPLE_SRP.code() as u8);
     message.extend_from_slice(&length.to_be_bytes());
@@ -222,15 +245,21 @@ pub fn authenticate_apple_rsa_srp<S: Read + Write>(
     let identity = srp_identity_message(username)?;
     let encrypted = rsa_encrypt(&server_key, &identity)?;
     if encrypted.len() != RSA_BLOCK_BYTES {
-        return Err(AuthError::Protocol(format!(
+        return Err(AuthError::Protocol(mirrorage_core::loc!(
+            format,
             "RSA 密文长度 {}，期望 {RSA_BLOCK_BYTES}",
+            "RSA ciphertext length {}, expected {RSA_BLOCK_BYTES}",
             encrypted.len()
         )));
     }
     let mut body = Vec::with_capacity(2 + encrypted.len() + 384);
     body.extend_from_slice(
         &u16::try_from(encrypted.len())
-            .map_err(|_| AuthError::Protocol("RSA 密文过长".into()))?
+            .map_err(|_| {
+                AuthError::Protocol(
+                    mirrorage_core::locale::tr("RSA 密文过长", "RSA ciphertext too long").into(),
+                )
+            })?
             .to_be_bytes(),
     );
     body.extend_from_slice(&encrypted);
@@ -263,7 +292,12 @@ pub fn authenticate_apple_rsa_plain<S: Read + Write>(
     body.extend_from_slice(&credentials[..]);
     body.extend_from_slice(
         &u16::try_from(encrypted_key.len())
-            .map_err(|_| AuthError::Protocol("RSA 密钥密文过长".into()))?
+            .map_err(|_| {
+                AuthError::Protocol(
+                    mirrorage_core::locale::tr("RSA 密钥密文过长", "RSA key ciphertext too long")
+                        .into(),
+                )
+            })?
             .to_le_bytes(),
     );
     body.extend_from_slice(&encrypted_key);
@@ -312,7 +346,9 @@ fn run_srp(stream: &mut (impl Read + Write), password: &str, kind: SrpKind) -> R
         .unwrap_u8()
         != 1
     {
-        return Err(AuthError::Protocol("服务器 SRP 证明不匹配".into()));
+        return Err(AuthError::Protocol(
+            mirrorage_core::locale::tr("服务器 SRP 证明不匹配", "Server SRP proof mismatch").into(),
+        ));
     }
 
     let digest = Sha256::digest(proof.session_key);
@@ -327,8 +363,10 @@ fn read_srp_fields(stream: &mut (impl Read + Write), kind: SrpKind) -> Result<Ve
         SrpKind::Rsa => {
             let reply = read_sized(stream, SRP_REPLY_LIMIT)?;
             if reply.len() < 6 {
-                return Err(AuthError::Protocol(format!(
+                return Err(AuthError::Protocol(mirrorage_core::loc!(
+                    format,
                     "security 33 回复 {} 字节，至少需要 6 字节",
+                    "security 33 response {} bytes, requires at least 6",
                     reply.len()
                 )));
             }
@@ -338,13 +376,21 @@ fn read_srp_fields(stream: &mut (impl Read + Write), kind: SrpKind) -> Result<Ve
                 return Err(AuthError::Rejected(result));
             }
             if reply.len() < 10 {
-                return Err(AuthError::Protocol(format!(
+                return Err(AuthError::Protocol(mirrorage_core::loc!(
+                    format,
                     "security 33 回复 {} 字节，至少需要 10 字节",
+                    "security 33 response {} bytes, requires at least 10",
                     reply.len()
                 )));
             }
             if length < 4 || 6 + length > reply.len() {
-                return Err(AuthError::Protocol("security 33 回复长度非法".into()));
+                return Err(AuthError::Protocol(
+                    mirrorage_core::locale::tr(
+                        "security 33 回复长度非法",
+                        "Invalid security 33 response length",
+                    )
+                    .into(),
+                ));
             }
             Ok(reply[10..6 + length].to_vec())
         }
@@ -352,12 +398,24 @@ fn read_srp_fields(stream: &mut (impl Read + Write), kind: SrpKind) -> Result<Ve
             let size = read_u32_be(stream)? as usize;
             if size < 4 {
                 if size == 0 {
-                    return Err(AuthError::Protocol("服务器提前返回空 SRP 结果".into()));
+                    return Err(AuthError::Protocol(
+                        mirrorage_core::locale::tr(
+                            "服务器提前返回空 SRP 结果",
+                            "Server returned empty SRP result prematurely",
+                        )
+                        .into(),
+                    ));
                 }
                 return Err(AuthError::Rejected(size as u32));
             }
             if size > SRP_REPLY_LIMIT {
-                return Err(AuthError::Protocol("服务器 SRP 回复超过 64 KiB".into()));
+                return Err(AuthError::Protocol(
+                    mirrorage_core::locale::tr(
+                        "服务器 SRP 回复超过 64 KiB",
+                        "Server SRP response exceeds 64 KiB",
+                    )
+                    .into(),
+                ));
             }
             let reply = read_exact_vec(stream, size)?;
             Ok(reply[4..].to_vec())
@@ -373,12 +431,22 @@ fn write_srp_fields(stream: &mut (impl Read + Write), kind: SrpKind, fields: &[u
             let mut envelope = Vec::with_capacity(6 + fields.len());
             envelope.extend_from_slice(
                 &u16::try_from(body_length)
-                    .map_err(|_| AuthError::Protocol("SRP 字段超过 u16".into()))?
+                    .map_err(|_| {
+                        AuthError::Protocol(
+                            mirrorage_core::locale::tr("SRP 字段超过 u16", "SRP field exceeds u16")
+                                .into(),
+                        )
+                    })?
                     .to_be_bytes(),
             );
             envelope.extend_from_slice(
                 &u32::try_from(fields.len())
-                    .map_err(|_| AuthError::Protocol("SRP 字段超过 u32".into()))?
+                    .map_err(|_| {
+                        AuthError::Protocol(
+                            mirrorage_core::locale::tr("SRP 字段超过 u32", "SRP field exceeds u32")
+                                .into(),
+                        )
+                    })?
                     .to_be_bytes(),
             );
             envelope.extend_from_slice(fields);
@@ -391,12 +459,22 @@ fn write_srp_fields(stream: &mut (impl Read + Write), kind: SrpKind, fields: &[u
             let mut message = Vec::with_capacity(8 + fields.len());
             message.extend_from_slice(
                 &u32::try_from(4 + fields.len())
-                    .map_err(|_| AuthError::Protocol("SRP 字段超过 u32".into()))?
+                    .map_err(|_| {
+                        AuthError::Protocol(
+                            mirrorage_core::locale::tr("SRP 字段超过 u32", "SRP field exceeds u32")
+                                .into(),
+                        )
+                    })?
                     .to_be_bytes(),
             );
             message.extend_from_slice(
                 &u32::try_from(fields.len())
-                    .map_err(|_| AuthError::Protocol("SRP 字段超过 u32".into()))?
+                    .map_err(|_| {
+                        AuthError::Protocol(
+                            mirrorage_core::locale::tr("SRP 字段超过 u32", "SRP field exceeds u32")
+                                .into(),
+                        )
+                    })?
                     .to_be_bytes(),
             );
             message.extend_from_slice(fields);
@@ -435,24 +513,33 @@ fn parse_challenge(fields: &[u8]) -> Result<Challenge> {
     let options = reader.take(options_length)?.to_vec();
 
     if modulus_bytes.len() < MIN_SRP_MODULUS_BYTES {
-        return Err(AuthError::Protocol(format!(
+        return Err(AuthError::Protocol(mirrorage_core::loc!(
+            format,
             "SRP 模数 {} 字节，至少需要 {MIN_SRP_MODULUS_BYTES} 字节",
+            "SRP modulus {} bytes, requires at least {MIN_SRP_MODULUS_BYTES} bytes",
             modulus_bytes.len()
         )));
     }
     if iterations == 0 || iterations > MAX_SRP_ITERATIONS {
-        return Err(AuthError::Protocol(format!(
-            "SRP 迭代次数 {iterations} 超出 1 到 {MAX_SRP_ITERATIONS}"
+        return Err(AuthError::Protocol(mirrorage_core::loc!(
+            format,
+            "SRP 迭代次数 {iterations} 超出 1 到 {MAX_SRP_ITERATIONS}",
+            "SRP iterations {iterations} outside 1–{MAX_SRP_ITERATIONS}"
         )));
     }
     let modulus = BigUint::from_bytes_be(&modulus_bytes);
     let generator = BigUint::from_bytes_be(&generator_bytes);
     let server_public = BigUint::from_bytes_be(&server_public_bytes);
     if generator < BigUint::from(2_u8) {
-        return Err(AuthError::Protocol("SRP 生成元过小".into()));
+        return Err(AuthError::Protocol(
+            mirrorage_core::locale::tr("SRP 生成元过小", "SRP generator too small").into(),
+        ));
     }
     if &server_public % &modulus == BigUint::from(0_u8) {
-        return Err(AuthError::Protocol("SRP 服务器公钥为零".into()));
+        return Err(AuthError::Protocol(
+            mirrorage_core::locale::tr("SRP 服务器公钥为零", "SRP server public key is zero")
+                .into(),
+        ));
     }
 
     Ok(Challenge {
@@ -520,18 +607,28 @@ fn solve_srp(challenge: &Challenge, password: &str) -> Result<Proof> {
     let mut fields = Vec::new();
     fields.extend_from_slice(
         &u16::try_from(client_public_bytes.len())
-            .map_err(|_| AuthError::Protocol("SRP 公钥超过 u16".into()))?
+            .map_err(|_| {
+                AuthError::Protocol(
+                    mirrorage_core::locale::tr("SRP 公钥超过 u16", "SRP public key exceeds u16")
+                        .into(),
+                )
+            })?
             .to_be_bytes(),
     );
     fields.extend_from_slice(&client_public_bytes);
-    fields.push(
-        u8::try_from(client_proof.len())
-            .map_err(|_| AuthError::Protocol("SRP 证明超过 u8".into()))?,
-    );
+    fields.push(u8::try_from(client_proof.len()).map_err(|_| {
+        AuthError::Protocol(
+            mirrorage_core::locale::tr("SRP 证明超过 u8", "SRP proof exceeds u8").into(),
+        )
+    })?);
     fields.extend_from_slice(&client_proof);
     fields.extend_from_slice(
         &u16::try_from(challenge.options.len())
-            .map_err(|_| AuthError::Protocol("SRP 选项超过 u16".into()))?
+            .map_err(|_| {
+                AuthError::Protocol(
+                    mirrorage_core::locale::tr("SRP 选项超过 u16", "SRP options exceed u16").into(),
+                )
+            })?
             .to_be_bytes(),
     );
     fields.extend_from_slice(&challenge.options);
@@ -549,8 +646,11 @@ fn solve_srp(challenge: &Challenge, password: &str) -> Result<Proof> {
 
 /// PBKDF2-HMAC-SHA512 导出密码密钥。
 fn password_key(password: &str, salt: &[u8], iterations: u64) -> Result<[u8; 128]> {
-    let rounds = u32::try_from(iterations)
-        .map_err(|_| AuthError::Protocol("SRP 迭代次数超过 u32".into()))?;
+    let rounds = u32::try_from(iterations).map_err(|_| {
+        AuthError::Protocol(
+            mirrorage_core::locale::tr("SRP 迭代次数超过 u32", "SRP iterations exceed u32").into(),
+        )
+    })?;
     let mut key = [0_u8; 128];
     pbkdf2_hmac::<Sha512>(password.as_bytes(), salt, rounds, &mut key);
     Ok(key)
@@ -567,19 +667,30 @@ fn rsa1_init(stream: &mut (impl Read + Write)) -> Result<(RsaPublicKey, [u8; 32]
 
     let reply = read_sized(stream, RSA_KEY_REPLY_LIMIT)?;
     if reply.len() < 6 {
-        return Err(AuthError::Protocol(format!(
+        return Err(AuthError::Protocol(mirrorage_core::loc!(
+            format,
             "RSA1 公钥回复 {} 字节，至少需要 6 字节",
+            "RSA1 public key response {} bytes, requires at least 6 bytes",
             reply.len()
         )));
     }
     let key_length = usize::from(u16::from_be_bytes([reply[4], reply[5]]));
     if key_length == 0 || 6 + key_length > reply.len() {
-        return Err(AuthError::Protocol("RSA1 公钥长度非法".into()));
+        return Err(AuthError::Protocol(
+            mirrorage_core::locale::tr("RSA1 公钥长度非法", "Invalid RSA1 public key length")
+                .into(),
+        ));
     }
     let der = &reply[6..6 + key_length];
     let key = RsaPublicKey::from_public_key_der(der)
         .or_else(|_| RsaPublicKey::from_pkcs1_der(der))
-        .map_err(|error| AuthError::Crypto(format!("解析服务器 RSA 公钥: {error}")))?;
+        .map_err(|error| {
+            AuthError::Crypto(mirrorage_core::loc!(
+                format,
+                "解析服务器 RSA 公钥: {error}",
+                "Parse server RSA public key: {error}"
+            ))
+        })?;
     let digest = Sha256::digest(der);
     let mut fingerprint = [0_u8; 32];
     fingerprint.copy_from_slice(&digest);
@@ -600,8 +711,11 @@ fn rsa_envelope(kind: u16, body: &[u8]) -> Vec<u8> {
 
 /// 构造 SRP 身份消息。
 fn srp_identity_message(username: &str) -> Result<Vec<u8>> {
-    let username_length =
-        u16::try_from(username.len()).map_err(|_| AuthError::Protocol("用户名超过 u16".into()))?;
+    let username_length = u16::try_from(username.len()).map_err(|_| {
+        AuthError::Protocol(
+            mirrorage_core::locale::tr("用户名超过 u16", "Username exceeds u16").into(),
+        )
+    })?;
     let mut body = Vec::with_capacity(7 + username.len());
     body.extend_from_slice(&0_u16.to_be_bytes());
     body.extend_from_slice(&username_length.to_be_bytes());
@@ -611,7 +725,12 @@ fn srp_identity_message(username: &str) -> Result<Vec<u8>> {
     let mut message = Vec::with_capacity(4 + body.len());
     message.extend_from_slice(
         &u32::try_from(body.len())
-            .map_err(|_| AuthError::Protocol("SRP 身份消息过长".into()))?
+            .map_err(|_| {
+                AuthError::Protocol(
+                    mirrorage_core::locale::tr("SRP 身份消息过长", "SRP identity message too long")
+                        .into(),
+                )
+            })?
             .to_be_bytes(),
     );
     message.extend_from_slice(&body);
@@ -621,7 +740,13 @@ fn srp_identity_message(username: &str) -> Result<Vec<u8>> {
 /// RSA PKCS#1 v1.5 加密。
 fn rsa_encrypt(key: &RsaPublicKey, data: &[u8]) -> Result<Vec<u8>> {
     key.encrypt(&mut OsRng, Pkcs1v15Encrypt, data)
-        .map_err(|error| AuthError::Crypto(format!("RSA 加密: {error}")))
+        .map_err(|error| {
+            AuthError::Crypto(mirrorage_core::loc!(
+                format,
+                "RSA 加密: {error}",
+                "RSA encryption: {error}"
+            ))
+        })
 }
 
 /// 生成 128 字节凭据块。
@@ -640,10 +765,19 @@ fn credential_block(username: &str, password: &str) -> Result<Zeroizing<[u8; 128
 /// 校验 64 字节槽位约束。
 fn validate_credential_block(username: &str, password: &str) -> Result<()> {
     if username.len() > 63 || password.len() > 63 {
-        return Err(AuthError::Protocol("用户名或密码超过 63 字节".into()));
+        return Err(AuthError::Protocol(
+            mirrorage_core::locale::tr(
+                "用户名或密码超过 63 字节",
+                "Username or password exceeds 63 bytes",
+            )
+            .into(),
+        ));
     }
     if username.as_bytes().contains(&0) || password.as_bytes().contains(&0) {
-        return Err(AuthError::Protocol("用户名或密码包含 NUL".into()));
+        return Err(AuthError::Protocol(
+            mirrorage_core::locale::tr("用户名或密码包含 NUL", "Username or password contains NUL")
+                .into(),
+        ));
     }
     Ok(())
 }
@@ -656,7 +790,13 @@ pub fn encrypt_session_credentials(
     password: &str,
 ) -> Result<[u8; 128]> {
     if username.len() > 63 || password.len() > 63 {
-        return Err(AuthError::Protocol("会话选择凭据超过 63 字节".into()));
+        return Err(AuthError::Protocol(
+            mirrorage_core::locale::tr(
+                "会话选择凭据超过 63 字节",
+                "Session selection credentials exceed 63 bytes",
+            )
+            .into(),
+        ));
     }
     let mut block = [0_u8; 128];
     block[..username.len()].copy_from_slice(username.as_bytes());
@@ -668,7 +808,13 @@ pub fn encrypt_session_credentials(
 /// 加密 Apple 包装块。
 pub(crate) fn aes_ecb_encrypt(key: &[u8; 16], data: &mut [u8]) -> Result<()> {
     if !data.len().is_multiple_of(16) {
-        return Err(AuthError::Protocol("AES-ECB 输入不是 16 字节倍数".into()));
+        return Err(AuthError::Protocol(
+            mirrorage_core::locale::tr(
+                "AES-ECB 输入不是 16 字节倍数",
+                "AES-ECB input is not a multiple of 16 bytes",
+            )
+            .into(),
+        ));
     }
     let cipher =
         Aes128::new_from_slice(key).map_err(|error| AuthError::Crypto(error.to_string()))?;
@@ -719,8 +865,10 @@ fn sha512(parts: &[&[u8]]) -> [u8; 64] {
 fn read_sized(stream: &mut impl Read, limit: usize) -> Result<Vec<u8>> {
     let length = read_u32_be(stream)? as usize;
     if length > limit {
-        return Err(AuthError::Protocol(format!(
-            "认证消息 {length} 字节超过 {limit} 字节上限"
+        return Err(AuthError::Protocol(mirrorage_core::loc!(
+            format,
+            "认证消息 {length} 字节超过 {limit} 字节上限",
+            "Authentication message {length} bytes exceeds the {limit}-byte limit"
         )));
     }
     read_exact_vec(stream, length).map_err(AuthError::from)

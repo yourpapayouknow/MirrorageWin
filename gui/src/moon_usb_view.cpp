@@ -1,4 +1,5 @@
 #include "moon_usb.h"
+#include "mrg_locale.h"
 #include "moon_identity.h"
 #include <array>
 #include <future>
@@ -162,8 +163,8 @@ bool drawDevice(View& v,const DRAWITEMSTRUCT& item){
     auto d=v.inventory.devices[item.itemID];auto dip=[&](int n){return p.scale(n);};
     bool chosen=(item.itemState&ODS_SELECTED)!=0;
     if(chosen){RECT card=r;InflateRect(&card,-dip(3),-dip(2));roundFill(dc,card,surface,(item.itemState&ODS_FOCUS)?primary:line,dip(12));}
-    auto label=d.attached?L"使用中":d.bound?L"已授权":d.bus.empty()?L"仅查看":L"未授权";
-    RECT chip{r.right-dip(69),r.top+dip(11),r.right-dip(12),r.bottom-dip(11)};
+    auto label=d.attached?tr(L"使用中",L"In use"):d.bound?tr(L"已授权",L"Authorized"):d.bus.empty()?tr(L"仅查看",L"View only"):tr(L"未授权",L"Unauthorized");
+    RECT chip{r.right-dip(localeEnglish()?100:69),r.top+dip(11),r.right-dip(12),r.bottom-dip(11)};
     auto ink=d.attached?amberInk:d.bound?greenInk:surface;auto tint=d.attached?highlight:d.bound?green:muted;
     if(chosen&&!d.bound&&!d.attached)ink=background;
     roundFill(dc,chip,ink,ink,dip(24));textAt(dc,chip,label,p.caption,tint,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
@@ -211,7 +212,7 @@ INT_PTR CALLBACK confirmDlg(HWND h,UINT msg,WPARAM w,LPARAM l){
         v=reinterpret_cast<Confirm*>(l);SetWindowLongPtrW(h,DWLP_USER,l);SetWindowTextW(h,L"Mirrorage");
         control(h,ConfirmTitle,L"STATIC",v->heading.c_str(),SS_LEFT);control(h,ConfirmBody,L"STATIC",v->body.c_str(),SS_LEFT);
         // Cancel is created first, focused first, and remains the default for Enter on open.
-        control(h,IDCANCEL,L"BUTTON",L"取消",WS_TABSTOP|BS_OWNERDRAW);
+        control(h,IDCANCEL,L"BUTTON",tr(L"取消",L"Cancel"),WS_TABSTOP|BS_OWNERDRAW);
         control(h,IDOK,L"BUTTON",v->accept.c_str(),WS_TABSTOP|BS_OWNERDRAW);
         v->paint.fonts(h,GetDpiForWindow(h));nativeTheme(h);sized(h,v->paint,420,confirmHeight(h,*v));confirmLayout(h,*v);
         SendMessageW(h,DM_SETDEFID,IDCANCEL,0);SetFocus(GetDlgItem(h,IDCANCEL));SetTimer(h,1,150,nullptr);return FALSE;
@@ -243,12 +244,12 @@ void begin(HWND h,View& v,const UsbDevice* change=nullptr){
         bool agreed=moonUsbConfirm(h,chosen,L"",v.ended);
         v.asking=false;if(!agreed||(v.ended&&v.ended()))return;
     }
-    v.action=change?L"等待系统授权…":L"正在读取本机设备…";
+    v.action=change?tr(L"等待系统授权…",L"Waiting for authorization…"):tr(L"正在读取本机设备…",L"Reading local devices…");
     v.pending=std::async(std::launch::async,[h,change=!!change,chosen]{
         struct Apt{HRESULT r=RoInitialize(RO_INIT_MULTITHREADED);~Apt(){if(SUCCEEDED(r))RoUninitialize();}} apartment;
         Result result;
-        if(change)try{moonUsbBinding(h,chosen);result.action=chosen.bound?L"已取消设备授权":L"设备已授权，可在串流会话中选择转发";}
-            catch(const moon::Issue& e){result.action=e.message;}catch(...){result.action=L"设备授权操作失败";}
+        if(change)try{moonUsbBinding(h,chosen);result.action=chosen.bound?tr(L"已取消设备授权",L"Device authorization removed"):tr(L"设备已授权，可在串流会话中选择转发",L"Device authorized. You can forward it during a stream.");}
+            catch(const moon::Issue& e){result.action=e.message;}catch(...){result.action=tr(L"设备授权操作失败",L"Device authorization failed");}
         result.inventory=moonUsbInventory();return result;
     });
 }
@@ -272,7 +273,7 @@ void replaceList(HWND h,View& v,UsbInventory inventory){
     int keep=0,n=0;
     for(auto& d:v.inventory.devices){
         std::wstring accessible=d.name;
-        if(!d.bus.empty())accessible+=L" "+d.bus+L" "+(d.attached?L"使用中":d.bound?L"已授权":L"未授权");
+        if(!d.bus.empty())accessible+=L" "+d.bus+L" "+(d.attached?tr(L"使用中",L"In use"):d.bound?tr(L"已授权",L"Authorized"):tr(L"未授权",L"Unauthorized"));
         SendMessageW(list,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(accessible.c_str()));
         if(d.instance==id)keep=n;++n;
     }
@@ -287,16 +288,17 @@ void sync(HWND h,View& v){
         auto result=v.pending.get();replaceList(h,v,std::move(result.inventory));v.action=std::move(result.action);v.started=true;
     }
     const bool idle=!v.pending.valid();auto d=selected(h,v);
-    auto env=!v.inventory.issue.empty()?v.inventory.issue:(idle?(v.inventory.devices.empty()?L"未发现可转发的设备":L"USB/IP驱动与服务就绪"):L"正在检查本机USB设备…");
+    auto env=!v.inventory.issue.empty()?v.inventory.issue:(idle?(v.inventory.devices.empty()?tr(L"未发现可转发的设备",L"No devices available for forwarding"):tr(L"USB/IP驱动与服务就绪",L"USB/IP driver and service ready")):tr(L"正在检查本机USB设备…",L"Checking local USB devices…"));
     setText(h,Env,env);
     auto state=v.session?v.session->message():L"";auto tip=v.action.empty()?state:v.action;
-    if(tip.empty())tip=v.session?L"选择已授权的设备，开始或停止向当前主机转发。":L"授权保存在本机。串流时选择需要转发的设备。";
+    // Keep this area for current operation results, not persistent instructions.
+    if(tip.empty())tip=tr(L"就绪",L"Ready");
     setText(h,Status,tip);
     bool empty=v.inventory.devices.empty();
-    setText(h,Empty,v.started?L"暂无USB设备":L"正在读取设备列表…");visible(h,Empty,empty);
-    setText(h,Column,L"USB设备    ·    "+std::to_wstring(v.inventory.devices.size()));
+    setText(h,Empty,v.started?tr(L"暂无USB设备",L"No USB devices"):tr(L"正在读取设备列表…",L"Reading device list…"));visible(h,Empty,empty);
+    setText(h,Column,tr(L"USB设备    ·    ",L"USB devices    ·    ")+std::to_wstring(v.inventory.devices.size()));
     bool allow=idle&&!v.asking&&v.inventory.issue.empty()&&d&&!d->attached&&!d->bus.empty()&&!operating;
-    enable(h,Refresh,idle&&!v.asking);setText(h,Bind,d&&d->bound?L"取消授权":L"授权设备");
+    enable(h,Refresh,idle&&!v.asking);setText(h,Bind,d&&d->bound?tr(L"取消授权",L"Revoke"):tr(L"授权设备",L"Authorize"));
     enable(h,Bind,allow);enable(h,Forward,allow&&d->bound);enable(h,Stop,operating&&!v.asking);
     if((v.ended&&v.ended())||v.closing)if(idle&&!v.asking)EndDialog(h,0);
 }
@@ -305,13 +307,13 @@ INT_PTR CALLBACK usbDlg(HWND h,UINT msg,WPARAM w,LPARAM l){
     try{
         if(msg==WM_INITDIALOG){
             v=reinterpret_cast<View*>(l);SetWindowLongPtrW(h,DWLP_USER,l);SetWindowTextW(h,L"Mirrorage");
-            control(h,Heading,L"STATIC",L"本机USB转发",SS_LEFT);
-            control(h,Env,L"STATIC",L"",SS_LEFT);control(h,Column,L"STATIC",L"USB设备",SS_LEFT);
+            control(h,Heading,L"STATIC",tr(L"本机USB转发",L"Local USB forwarding"),SS_LEFT);
+            control(h,Env,L"STATIC",L"",SS_LEFT);control(h,Column,L"STATIC",tr(L"USB设备",L"USB devices"),SS_LEFT);
             control(h,List,L"LISTBOX",L"",WS_VSCROLL|WS_TABSTOP|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS|LBS_NOTIFY|LBS_NOINTEGRALHEIGHT);
             control(h,Empty,L"STATIC",L"",SS_CENTER);control(h,Status,L"STATIC",L"",SS_LEFT);
-            for(auto id:{Refresh,Bind})control(h,id,L"BUTTON",id==Refresh?L"刷新":L"授权设备",WS_TABSTOP|BS_OWNERDRAW);
-            if(v->session){control(h,Forward,L"BUTTON",L"开始转发",WS_TABSTOP|BS_OWNERDRAW);control(h,Stop,L"BUTTON",L"停止转发",WS_TABSTOP|BS_OWNERDRAW);}
-            control(h,IDCANCEL,L"BUTTON",L"关闭",WS_TABSTOP|BS_OWNERDRAW);
+            for(auto id:{Refresh,Bind})control(h,id,L"BUTTON",id==Refresh?tr(L"刷新",L"Refresh"):tr(L"授权设备",L"Authorize"),WS_TABSTOP|BS_OWNERDRAW);
+            if(v->session){control(h,Forward,L"BUTTON",tr(L"开始转发",L"Forward"),WS_TABSTOP|BS_OWNERDRAW);control(h,Stop,L"BUTTON",tr(L"停止转发",L"Stop"),WS_TABSTOP|BS_OWNERDRAW);}
+            control(h,IDCANCEL,L"BUTTON",tr(L"关闭",L"Close"),WS_TABSTOP|BS_OWNERDRAW);
             v->paint.fonts(h,GetDpiForWindow(h));nativeTheme(h);sized(h,v->paint,560,484);layoutManager(h,v->paint,!!v->session);
             SendMessageW(h,DM_SETDEFID,IDCANCEL,0);SetFocus(GetDlgItem(h,List));SetTimer(h,1,200,nullptr);begin(h,*v);sync(h,*v);return FALSE;
         }
@@ -339,19 +341,19 @@ INT_PTR CALLBACK usbDlg(HWND h,UINT msg,WPARAM w,LPARAM l){
             } else if(which==Stop&&v->session){v->action.clear();v->session->requestStop();}
             sync(h,*v);return TRUE;
         }}
-    }catch(...){if(v){v->asking=false;v->action=L"操作失败，请刷新设备";setText(h,Status,v->action);}return TRUE;}
+    }catch(...){if(v){v->asking=false;v->action=tr(L"操作失败，请刷新设备",L"Operation failed. Refresh devices and try again.");setText(h,Status,v->action);}return TRUE;}
     return FALSE;
 }
 }
 bool moonUsbConfirm(HWND owner,const UsbDevice& chosen,const std::wstring& peer,const std::function<bool()>& ended){
-    std::wstring body=chosen.name+L"（"+chosen.bus+L"）\n\n";
+    std::wstring body=chosen.name+tr(L"（",L" (")+chosen.bus+tr(L"）\n\n",L")\n\n");
     if(!peer.empty()){
-        body+=L"目标："+peer+L"\n\n转发期间，本机可能无法使用此设备。结束串流时自动停止转发。";
-        return confirm(owner,L"开始本次转发？",body,L"开始转发",ended);
+        body+=tr(L"目标：",L"Target: ")+peer+tr(L"\n\n转发期间，本机可能无法使用此设备。结束串流时自动停止转发。",L"\n\nYour PC may lose access to the device while forwarding. Forwarding stops when the stream ends.");
+        return confirm(owner,tr(L"开始本次转发？",L"Start forwarding?"),body,tr(L"开始转发",L"Forward"),ended);
     }
-    body+=chosen.bound?L"取消系统USB/IP共享授权，设备将保持在本机。":
-        L"此授权会持续保留，且能够访问本机USB/IP服务的机器也可能导入该设备。请仅在受信的网络中使用。";
-    return confirm(owner,chosen.bound?L"取消设备授权？":L"授权共享设备？",body,chosen.bound?L"取消授权":L"授权设备",ended);
+    body+=chosen.bound?tr(L"取消系统USB/IP共享授权，设备将保持在本机。",L"Remove system USB/IP sharing permission. The device remains on this PC."):
+        tr(L"此授权会持续保留，且能够访问本机USB/IP服务的机器也可能导入该设备。请仅在受信的网络中使用。",L"This permission persists. Other computers that can reach your USB/IP service may import the device. Use trusted networks only.");
+    return confirm(owner,chosen.bound?tr(L"取消设备授权？",L"Revoke device authorization?"):tr(L"授权共享设备？",L"Authorize device sharing?"),body,chosen.bound?tr(L"取消授权",L"Revoke"):tr(L"授权设备",L"Authorize"),ended);
 }
 void moonUsbMenu(HWND owner,MoonUsbSession* s,const std::wstring& peer,std::function<bool()> ended){
     View v{s,peer,std::move(ended)};DialogTemplate tpl;

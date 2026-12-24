@@ -26,8 +26,8 @@ struct Art {
         if(!dw&&FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED,__uuidof(IDWriteFactory),reinterpret_cast<IUnknown**>(dw.GetAddressOf()))))return false;
         constexpr float size[]={12,14,17};
         for(int i=0;i<NumFaces;++i)if(!type[i]){
-            if(FAILED(dw->CreateTextFormat(L"Microsoft YaHei UI",nullptr,i==Title?DWRITE_FONT_WEIGHT_SEMI_BOLD:DWRITE_FONT_WEIGHT_NORMAL,
-                DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,size[i],L"zh-CN",type[i].GetAddressOf())))return false;
+            if(FAILED(dw->CreateTextFormat(localeEnglish()?L"Segoe UI":L"Microsoft YaHei UI",nullptr,i==Title?DWRITE_FONT_WEIGHT_SEMI_BOLD:DWRITE_FONT_WEIGHT_NORMAL,
+                DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,size[i],localeEnglish()?L"en-US":L"zh-CN",type[i].GetAddressOf())))return false;
             type[i]->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
             type[i]->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         }
@@ -166,11 +166,11 @@ void MoonStreamVisual::stats(HWND w,MoonStatsView v){
     if(!v.fps.empty())add(v.fps+L" FPS");
     if(!v.latency.empty())add(L"RTT "+v.latency+L" ms");
     if(!v.bitrate.empty())add(v.bitrate+L" Mbps");
-    if(!v.submit.empty())add(L"解码 "+v.submit+L" ms");
+    if(!v.submit.empty())add(tr(L"解码 ",L"Decode ")+v.submit+L" ms");
     if(!v.target.empty())add(L"ABR "+v.target+L" Mbps");
     if(!impl->hasStats||line!=impl->hudLine){
         impl->hasStats=true;impl->hudLine=std::move(line);
-        impl->hud.name=L"串流统计 "+impl->hudLine;impl->hud.dirty=true;
+        impl->hud.name=tr(L"串流统计 ",L"Streaming stats ")+impl->hudLine;impl->hud.dirty=true;
     }
     impl->pose(w);
 }
@@ -180,7 +180,7 @@ void MoonStreamVisual::waiting(HWND owner,HDC target,const RECT& r,const std::ws
     auto& s=impl->splash;auto& a=impl->a;
     if(!s.prepare(a,w,h,d))return;
     const float W=dip(w,d),mid=dip(h,d)/2;s.start(true);
-    s.text(a,connected?L"正在等待首帧":L"正在连接主机",4,mid-23,W-4,mid+3,Title,pal::txtPri,DWRITE_TEXT_ALIGNMENT_CENTER);
+    s.text(a,connected?tr(L"正在等待首帧",L"Waiting for video"):tr(L"正在连接主机",L"Connecting to host"),4,mid-23,W-4,mid+3,Title,pal::txtPri,DWRITE_TEXT_ALIGNMENT_CENTER);
     s.text(a,source.empty()?L"Sunshine":source,4,mid+5,W-4,mid+25,Caption,pal::txtSec,DWRITE_TEXT_ALIGNMENT_CENTER);
     if(!s.finish())return;
     auto dc=CreateCompatibleDC(target);if(dc){auto old=SelectObject(dc,s.bmp);BitBlt(target,(r.right-w)/2,(r.bottom-h)/2,w,h,dc,0,0,SRCCOPY);SelectObject(dc,old);DeleteDC(dc);}
@@ -276,12 +276,12 @@ struct MoonSessionMenu::Impl {
         }catch(...){}
     }
     void buildRows(){
-        rows={{MoonMenuAction::Stats,stats?L"隐藏性能统计":L"显示性能统计"},
-              {MoonMenuAction::Minimize,L"最小化"}};
-        if(usb)rows.push_back({MoonMenuAction::Usb,L"本机 USB 转发"});
-        if(files)rows.push_back({MoonMenuAction::SendFiles,L"发送选定文件"});
-        if(!quitAfter)rows.push_back({MoonMenuAction::Disconnect,L"断开连接"});
-        rows.push_back({MoonMenuAction::QuitApp,L"断开并退出主机应用"});
+        rows={{MoonMenuAction::Stats,stats?tr(L"隐藏性能统计",L"Hide statistics"):tr(L"显示性能统计",L"Show statistics")},
+              {MoonMenuAction::Minimize,tr(L"最小化",L"Minimize")}};
+        if(usb)rows.push_back({MoonMenuAction::Usb,tr(L"本机 USB 转发",L"USB forwarding")});
+        if(files)rows.push_back({MoonMenuAction::SendFiles,tr(L"发送选定文件",L"Send files")});
+        if(!quitAfter)rows.push_back({MoonMenuAction::Disconnect,tr(L"断开连接",L"Disconnect")});
+        rows.push_back({MoonMenuAction::QuitApp,tr(L"断开并退出主机应用",L"Quit host app")});
     }
     int row(int y)const{int index=int((dip(y,dpiFor(owner))-4)/32);
         return y>=px(4,dpiFor(owner))&&index>=0&&index<visibleRows&&size_t(firstRow+index)<rows.size()?firstRow+index:-1;}
@@ -307,7 +307,7 @@ struct MoonSessionMenu::Impl {
         layer.display(a,owner,at,w,h,dpi,[&](Raster& s,float W,float H){
             if(!shown){
                 s.round(0,0,W,H,5,pal::night,.84f);
-                s.text(a,L"菜单",0,0,W,H,Caption,pal::txtPri,DWRITE_TEXT_ALIGNMENT_CENTER);return;
+                s.text(a,tr(L"菜单",L"Menu"),0,0,W,H,Caption,pal::txtPri,DWRITE_TEXT_ALIGNMENT_CENTER);return;
             }
             s.round(0,0,W,H,8,pal::ink,.98f);
             for(int i=0;i<visibleRows;++i){float y=4+32.f*i;
@@ -323,7 +323,7 @@ struct MoonSessionMenu::Impl {
 };
 MoonSessionMenu::MoonSessionMenu(int placement,bool files,bool usb,bool quitAfter):impl(std::make_unique<Impl>()){
     impl->placement=std::clamp(placement,0,4);impl->files=files;impl->usb=usb;impl->quitAfter=quitAfter;
-    impl->layer.context=impl.get();impl->layer.proc=Impl::proc;impl->layer.name=L"串流菜单";
+    impl->layer.context=impl.get();impl->layer.proc=Impl::proc;impl->layer.name=tr(L"串流菜单",L"Streaming menu");
     impl->restore();
 }
 MoonSessionMenu::~MoonSessionMenu()=default;

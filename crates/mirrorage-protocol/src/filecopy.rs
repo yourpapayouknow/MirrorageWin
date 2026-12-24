@@ -67,10 +67,10 @@ const ATTRIBUTES_MAGIC: &[u8; 4] = b"ext1";
 #[derive(Debug, thiserror::Error)]
 pub enum FileCopyError {
     /// 底层 I/O 失败。
-    #[error("文件复制 I/O 错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("文件复制 I/O 错误: ", "File copy I/O error: "))]
     Io(#[from] std::io::Error),
     /// 消息或字段超限。
-    #[error("文件复制长度 {length} 超过 {limit} 字节上限")]
+    #[error("{_mrg_l0}{length}{_mrg_l1}{limit}{_mrg_l2}", _mrg_l0 = mirrorage_core::locale::tr("文件复制长度 ", "File copy length "), _mrg_l1 = mirrorage_core::locale::tr(" 超过 ", " exceeds the "), _mrg_l2 = mirrorage_core::locale::tr(" 字节上限", "-byte limit"))]
     TooLarge {
         /// 实际长度。
         length: usize,
@@ -78,10 +78,10 @@ pub enum FileCopyError {
         limit: usize,
     },
     /// 数据不足。
-    #[error("文件复制数据截断")]
+    #[error("{_mrg_l0}", _mrg_l0 = mirrorage_core::locale::tr("文件复制数据截断", "File copy data truncated"))]
     Truncated,
     /// 协议字段非法。
-    #[error("文件复制协议错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("文件复制协议错误: ", "File copy protocol error: "))]
     Protocol(String),
 }
 
@@ -106,8 +106,10 @@ pub fn read_message(stream: &mut impl Read) -> Result<FileCopyMessage> {
     let mut kind = [0_u8; 1];
     stream.read_exact(&mut kind)?;
     if kind[0] != MESSAGE_TYPE {
-        return Err(FileCopyError::Protocol(format!(
+        return Err(FileCopyError::Protocol(mirrorage_core::loc!(
+            format,
             "消息类型 0x{:02X}，期望 0x22",
+            "Message type 0x{:02X}, expected 0x22",
             kind[0]
         )));
     }
@@ -189,7 +191,9 @@ pub fn parse_start(body: &[u8]) -> Result<(u32, &[u8])> {
         return Err(FileCopyError::Truncated);
     }
     if body[10 + path_len] != 0 {
-        return Err(FileCopyError::Protocol("路径缺少 NUL 结尾".into()));
+        return Err(FileCopyError::Protocol(
+            mirrorage_core::locale::tr("路径缺少 NUL 结尾", "Path missing NUL terminator").into(),
+        ));
     }
     Ok((flags, &body[10..10 + path_len]))
 }
@@ -371,7 +375,10 @@ impl WireItem {
 pub fn new_item_message(session: u32, item: &WireItem) -> Result<Vec<u8>> {
     let link_length = if item.item_type == ITEM_TYPE_LINK {
         if item.link_target.is_empty() {
-            return Err(FileCopyError::Protocol("符号链接缺少目标".into()));
+            return Err(FileCopyError::Protocol(
+                mirrorage_core::locale::tr("符号链接缺少目标", "Symbolic link has no target")
+                    .into(),
+            ));
         }
         u16::try_from(item.link_target.len() - 1).map_err(|_| FileCopyError::TooLarge {
             length: item.link_target.len(),
@@ -437,7 +444,9 @@ pub fn parse_new_item(body: &[u8]) -> Result<WireItem> {
     let name_length = usize::from(u16::from_be_bytes([body[100], body[101]]));
     let mut rest = &body[NEW_ITEM_BODY_SIZE..];
     if name_length == 0 || name_length >= rest.len() || rest[name_length] != 0 {
-        return Err(FileCopyError::Protocol("物品名称非法".into()));
+        return Err(FileCopyError::Protocol(
+            mirrorage_core::locale::tr("物品名称非法", "Invalid item name").into(),
+        ));
     }
     let name = rest[..name_length].to_vec();
     rest = &rest[name_length + 1..];
@@ -445,7 +454,10 @@ pub fn parse_new_item(body: &[u8]) -> Result<WireItem> {
     if item_type == ITEM_TYPE_LINK {
         let target = usize::try_from(data_size).unwrap_or(usize::MAX);
         if target == 0 || target > rest.len() {
-            return Err(FileCopyError::Protocol("符号链接目标非法".into()));
+            return Err(FileCopyError::Protocol(
+                mirrorage_core::locale::tr("符号链接目标非法", "Invalid symbolic link target")
+                    .into(),
+            ));
         }
         link_target = rest[..target].to_vec();
         rest = &rest[target..];
@@ -493,7 +505,9 @@ pub fn parse_data(body: &[u8]) -> Result<&[u8]> {
     }
     let length = u32::from_be_bytes([body[0], body[1], body[2], body[3]]) as usize;
     if length > body.len() - 4 {
-        return Err(FileCopyError::Protocol("数据长度超过记录".into()));
+        return Err(FileCopyError::Protocol(
+            mirrorage_core::locale::tr("数据长度超过记录", "Data length exceeds record").into(),
+        ));
     }
     Ok(&body[4..4 + length])
 }
@@ -588,13 +602,21 @@ pub fn parse_compressed_data(body: &[u8]) -> Result<CompressedData<'_>> {
     }
     let compression = u16::from_be_bytes([body[0], body[1]]);
     if compression != COMPRESSION_ZLIB {
-        return Err(FileCopyError::Protocol(format!(
-            "未知压缩方式 {compression}"
+        return Err(FileCopyError::Protocol(mirrorage_core::loc!(
+            format,
+            "未知压缩方式 {compression}",
+            "Unknown compression method {compression}"
         )));
     }
     let length = u32::from_be_bytes([body[6], body[7], body[8], body[9]]) as usize;
     if length > body.len() - 10 {
-        return Err(FileCopyError::Protocol("压缩数据长度超过记录".into()));
+        return Err(FileCopyError::Protocol(
+            mirrorage_core::locale::tr(
+                "压缩数据长度超过记录",
+                "Compressed data length exceeds record",
+            )
+            .into(),
+        ));
     }
     Ok(CompressedData {
         uncompressed_size: u32::from_be_bytes([body[2], body[3], body[4], body[5]]),
@@ -625,7 +647,13 @@ pub fn parse_receiver_done(body: &[u8]) -> Result<(i16, &[u8])> {
     let status = i16::from_be_bytes([body[0], body[1]]);
     let name_length = usize::from(u16::from_be_bytes([body[2], body[3]]));
     if name_length > body.len() - 4 {
-        return Err(FileCopyError::Protocol("接收结果名称超过记录".into()));
+        return Err(FileCopyError::Protocol(
+            mirrorage_core::locale::tr(
+                "接收结果名称超过记录",
+                "Receiver result name exceeds record",
+            )
+            .into(),
+        ));
     }
     Ok((status, &body[4..4 + name_length]))
 }
@@ -637,18 +665,25 @@ pub fn validate_extended_attributes(block: &[u8]) -> Result<()> {
     }
     let block_length = usize::from(u16::from_be_bytes([block[8], block[9]]));
     if block_length < 18 || block_length > block.len() {
-        return Err(FileCopyError::Protocol(format!(
-            "扩展属性块长度 {block_length} 非法"
+        return Err(FileCopyError::Protocol(mirrorage_core::loc!(
+            format,
+            "扩展属性块长度 {block_length} 非法",
+            "Invalid extended attribute block length {block_length}"
         )));
     }
     let table = &block[10..block_length];
     if table.len() < 8 {
-        return Err(FileCopyError::Protocol("扩展属性表过短".into()));
+        return Err(FileCopyError::Protocol(
+            mirrorage_core::locale::tr("扩展属性表过短", "Extended attribute table too short")
+                .into(),
+        ));
     }
     let count = u32::from_be_bytes([table[4], table[5], table[6], table[7]]) as usize;
     if count > (table.len() - 8) / 8 {
-        return Err(FileCopyError::Protocol(format!(
+        return Err(FileCopyError::Protocol(mirrorage_core::loc!(
+            format,
             "{count} 个扩展属性无法放入 {} 字节",
+            "{count} extended attributes cannot fit in {} bytes",
             table.len()
         )));
     }
@@ -665,8 +700,10 @@ pub fn validate_extended_attributes(block: &[u8]) -> Result<()> {
                 .expect("value"),
         ) as usize;
         if name_length == 0 || name_length > data.len() || value_length > data.len() - name_length {
-            return Err(FileCopyError::Protocol(format!(
+            return Err(FileCopyError::Protocol(mirrorage_core::loc!(
+                format,
                 "扩展属性 {index} 超出 {len} 字节",
+                "Extended attribute {index} exceeds {len} bytes",
                 len = data.len()
             )));
         }

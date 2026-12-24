@@ -94,7 +94,7 @@ impl Outbox {
         receiver.recv().unwrap_or_else(|_| {
             Err(SessionError::Io(io::Error::new(
                 io::ErrorKind::BrokenPipe,
-                "出站写线程已退出",
+                mirrorage_core::locale::tr("出站写线程已退出", "Outbound writer thread exited"),
             )))
         })
     }
@@ -105,7 +105,8 @@ impl Outbox {
         if state.closed.is_none() {
             state.closed = Some(Closed {
                 kind: io::ErrorKind::BrokenPipe,
-                message: "出站队列已关闭".into(),
+                message: mirrorage_core::locale::tr("出站队列已关闭", "Outbound queue closed")
+                    .into(),
             });
         }
         drop(state);
@@ -176,13 +177,23 @@ impl Outbox {
             if state.closed.is_some() {
                 return None;
             }
-            state = self.inner.wake.wait(state).expect("出站队列锁");
+            state = self
+                .inner
+                .wake
+                .wait(state)
+                .expect(mirrorage_core::locale::tr(
+                    "出站队列锁",
+                    "Outbound queue lock",
+                ));
         }
     }
 
     /// 获取队列锁。
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
-        self.inner.state.lock().expect("出站队列锁")
+        self.inner.state.lock().expect(mirrorage_core::locale::tr(
+            "出站队列锁",
+            "Outbound queue lock",
+        ))
     }
 }
 

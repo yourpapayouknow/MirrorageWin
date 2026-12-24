@@ -105,9 +105,17 @@ const wchar_t* curarg(const AppCfg& cfg) {
     return L"none";
 }
 
-// 生成默认主机档案。
+// 生成默认主机档案。读取配置时按档案的语言设置取默认名，
+// 不改变当前进程及子进程的语言。
+static const wchar_t* defaultHostName(int language) {
+    const bool english = language == 2 || (language != 1 && sysEnglish());
+    return english ? L"My Mac" : L"我的Mac";
+}
+static HostPrf defaultProfileFor(int language) {
+    HostPrf p; p.name = defaultHostName(language); return p;
+}
 HostPrf defprf() {
-    return {};
+    HostPrf p; p.name = tr(L"我的Mac",L"My Mac"); return p;
 }
 
 // 读取 Rust 命令行兼容配置文件。
@@ -115,7 +123,7 @@ void ldcfg(AppCfg& cfg) {
     const auto path = appdir() / L"config";
     std::ifstream in(path, std::ios::binary);
     if (!in.is_open()) return;
-    if (cfg.hosts.empty()) cfg.hosts.push_back(defprf());
+    if (cfg.hosts.empty()) cfg.hosts.push_back(defaultProfileFor(cfg.language));
     HostPrf& prf = cfg.hosts.front();
 
     std::string line;
@@ -172,11 +180,12 @@ void ldprfs(AppCfg& cfg) {
     std::ifstream in(path, std::ios::binary);
     if (!in.is_open()) {
         ldcfg(cfg);
-        if (cfg.hosts.empty()) cfg.hosts.push_back(defprf());
+        if (cfg.hosts.empty()) cfg.hosts.push_back(defaultProfileFor(cfg.language));
         return;
     }
     cfg.hosts.clear();
     cfg.quicks.clear();
+    std::vector<bool> explicitHostName;
     int sec = 0;  // 0=none, 1=global, 2=host, 3=preset
     std::string line;
     while (std::getline(in, line)) {
@@ -185,7 +194,8 @@ void ldprfs(AppCfg& cfg) {
         if (wline == L"[global]") { sec = 1; continue; }
         if (wline == L"[host]") {
             sec = 2;
-            cfg.hosts.push_back(defprf());
+            cfg.hosts.push_back(defaultProfileFor(cfg.language));
+            explicitHostName.push_back(false);
             cfg.hosts.back().dispsrc = -1;
             continue;
         }
@@ -212,9 +222,16 @@ void ldprfs(AppCfg& cfg) {
             else if (key == L"rustexe") cfg.rustexe = val;
             else if (key == L"dllpath") cfg.dllpath = val;
             else if (key == L"offln") cfg.offln = val;
+            else if (key == L"language") prsintl(val,cfg.language);
+            else if (key == L"startup-page") prsintl(val,cfg.startupPage);
+            else if (key == L"restore-main-window") prsbool(val,cfg.restoreMainWindow);
+            else if (key == L"main-width") prsintl(val,cfg.mainWidth);
+            else if (key == L"main-height") prsintl(val,cfg.mainHeight);
+            else if (key == L"main-maximized") prsbool(val,cfg.mainMaximized);
+            else if (key == L"host-poll-seconds") prsintl(val,cfg.hostPollSeconds);
         } else if (sec == 2 && !cfg.hosts.empty()) {
             HostPrf& p = cfg.hosts.back();
-            if (key == L"name") p.name = val;
+            if (key == L"name") { p.name = val; explicitHostName.back() = true; }
             else if (key == L"host") p.host = val;
             else if (key == L"port") prsintl(val, p.port);
             else if (key == L"user") p.user = val;
@@ -292,11 +309,17 @@ void ldprfs(AppCfg& cfg) {
         }
     }
     if (cfg.hosts.empty()) ldcfg(cfg);
-    if (cfg.hosts.empty()) cfg.hosts.push_back(defprf());
+    if (cfg.hosts.empty()) cfg.hosts.push_back(defaultProfileFor(cfg.language));
     if (cfg.selidx < 0 || cfg.selidx >= static_cast<int>(cfg.hosts.size())) cfg.selidx = 0;
     if (cfg.winmode < 0 || cfg.winmode > 2) cfg.winmode = 2;
     if (cfg.curmode < 0 || cfg.curmode > 1) cfg.curmode = 0;
     if (cfg.curstyl < 0 || cfg.curstyl > 2) cfg.curstyl = 0;
+    if(cfg.language<0||cfg.language>2)cfg.language=0;
+    for (size_t i = 0; i < explicitHostName.size(); ++i)
+        if (!explicitHostName[i]) cfg.hosts[i].name = defaultHostName(cfg.language);
+    if(cfg.startupPage<0||cfg.startupPage>2)cfg.startupPage=0;
+    if(cfg.hostPollSeconds!=-1&&cfg.hostPollSeconds!=0&&cfg.hostPollSeconds!=30&&cfg.hostPollSeconds!=60&&cfg.hostPollSeconds!=120&&cfg.hostPollSeconds!=300)cfg.hostPollSeconds=-1;
+    cfg.mainWidth=std::clamp(cfg.mainWidth,860,8192);cfg.mainHeight=std::clamp(cfg.mainHeight,620,8192);
     // 旧档案根据已填字段推断显示源，并拆分旧分辨率输入中的刷新率。
     for (auto& p : cfg.hosts) {
         // 旧四值映射：2=虚拟屏指定尺寸，3=虚拟屏跟随窗口，越界按已填字段推断。
@@ -348,6 +371,13 @@ bool svprfs(const AppCfg& cfg) {
     ss << "rustexe=" << clnval(cfg.rustexe) << "\n";
     ss << "dllpath=" << clnval(cfg.dllpath) << "\n";
     ss << "offln=" << clnval(cfg.offln) << "\n";
+    ss << "language=" << cfg.language << "\n";
+    ss << "startup-page=" << cfg.startupPage << "\n";
+    ss << "restore-main-window=" << (cfg.restoreMainWindow?1:0) << "\n";
+    ss << "main-width=" << cfg.mainWidth << "\n";
+    ss << "main-height=" << cfg.mainHeight << "\n";
+    ss << "main-maximized=" << (cfg.mainMaximized?1:0) << "\n";
+    ss << "host-poll-seconds=" << cfg.hostPollSeconds << "\n";
     for (const auto& p : cfg.hosts) {
         ss << "\n[host]\n";
         ss << "name=" << clnval(p.name) << "\n";

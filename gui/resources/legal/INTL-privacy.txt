@@ -1,0 +1,155 @@
+Mirrorage Privacy Policy
+
+Last Updated: December 24, 2026
+
+Attribution and License
+-----------------------
+
+This Privacy Policy is adapted from Automattic's Privacy Policy:
+https://github.com/Automattic/legalmattic/tree/79db26dbedd0d7fc61f55b0f730f9f06898fbc65
+Copyright Automattic, licensed under Creative Commons Attribution-ShareAlike 4.0 International:
+https://creativecommons.org/licenses/by-sa/4.0/
+Changes: We replaced Automattic's website, WordPress.com, Woo, account, advertising, analytics, and job-applicant provisions with practices for Mirrorage, a local Windows remote desktop client; removed provisions not applicable to this software; and added project-specific local storage, diagnostics, and contact information. This adapted document is distributed under the same CC BY-SA 4.0 license.
+
+Your privacy is critically important to us. At iwmei team ("iwmei", "we", "us", or "our"), we have a few fundamental principles:
+
+- We are thoughtful about the personal information we ask you to provide and the personal information that we collect about you through the operation of our services.
+- We store personal information only for as long as we have a reason to keep it.
+- We aim to make it as simple as possible for you to control what information on your device is kept or deleted.
+- We aim for full transparency on how we gather, use, and share your personal information.
+
+Below is our Privacy Policy, which incorporates and clarifies these principles.
+
+### Who We Are and What This Policy Covers
+
+We are the team behind Mirrorage and MirrorageWin ("the Software"), a local Windows x64 desktop client for connecting to remote desktop hosts using Windows Remote Desktop (RDP), macOS Screen Sharing (AppleVNC), and Sunshine-compatible streaming. This Privacy Policy applies to information that we process in connection with the Software. It does not apply to remote hosts, Sunshine servers, GitHub, or other third-party services that you choose to connect to or visit; those third parties have their own privacy policies.
+
+The Software does not require or offer user accounts. We do not operate a developer server, cloud service, or data analytics service for the Software, and we do not automatically upload your personal information to us. Most information described in this policy stays on your device.
+
+Contact us at realyourpapa@gmail.com with any privacy questions.
+
+### Information We Process
+
+We only process information about you if we have a reason to do so — for example, to provide the Software's features, remember your settings, display the author's avatar, or help you troubleshoot issues on your own device.
+
+#### Information You Provide to Us
+
+The Software stores configuration data that you enter on your device:
+
+- **Host profiles and settings:** host name, address, port, username, display and encoding preferences, audio and input preferences, and window state, stored in `%APPDATA%\Mirrorage\config` and `%APPDATA%\Mirrorage\gui_profiles.ini`.
+- **Credentials (optional):** if you choose to save a host password, it is stored in Windows Credential Manager under a target name of the form `Mirrorage/host:port` with local-machine persistence. The Software does not write the password in plaintext to its configuration files. You can view or delete it in Windows Credential Manager.
+- **Trusted host fingerprints:** when you choose to trust a host certificate, the host address, port, and certificate fingerprint are stored in `%APPDATA%\Mirrorage\known_hosts`.
+- **Sunshine pairing identity:** when you use Sunshine streaming, the Software generates a local pairing certificate and key, encrypts them with Windows DPAPI, and stores them in `%LOCALAPPDATA%\Mirrorage\Sunshine\identity.dpapi`. Pairing data and cached host certificates are stored in the same directory.
+- **Avatar cache:** after the author's avatar is successfully retrieved for the About page, the image is cached in `%APPDATA%\Mirrorage\iwmei-avatar-78917086.jpg` for offline display.
+- **Communications with us:** if you email us for support or feedback, we receive the information you choose to include in your message, including your email address and any attachments.
+
+#### Information Processed Automatically on Your Device
+
+- **Diagnostics and logs:** the Software keeps a local diagnostics log at `%APPDATA%\Mirrorage\diagnostics.log` recording startup, failures of key operations, and recoverable exceptions. Entries include time, level (INFO/WARN/ERROR), module, event or error code, and a sanitized summary, together with diagnostic fields such as app name, app version, build number, platform, OS version, CPU architecture, and app language. Logs stay local, are retained for at most 7 days and up to 10 MiB total, and are pruned from the oldest entries when limits are exceeded. Tokens, passwords, cookies, account identifiers, email addresses, user file contents, full local paths, and request bodies are filtered before writing. Logs are never uploaded automatically. When you manually export diagnostics, the Software generates a UTF-8 text file and saves it to a location you choose.
+- **Device and network information:** when you connect to a host, the Software uses your device's network stack and the address and port you configured. We do not receive this information. When you use Sunshine LAN discovery or Wake-on-LAN, the Software sends mDNS queries or wake packets on your local network; this does not upload data to us or to internet servers.
+- **About page avatar refresh:** when you open the About page, the Software makes an HTTPS GET request to GitHub's avatar endpoint at `https://avatars.githubusercontent.com/u/78917086?v=4` to refresh the author's avatar. That request may include your IP address and standard information sent by WinHTTP, and is handled by GitHub under its privacy policy. The Software does not send account credentials, cookies, or authentication information, and falls back to a local cache or the avatar bundled with the Software if the request fails.
+- **External links:** when you click the author's profile, project repository, or contact email, the Software opens the corresponding GitHub page or `mailto:` address in your default browser or email client. Those third-party services handle information under their own privacy policies.
+
+#### Information We Collect from Other Sources
+
+We do not receive information about you from other sources. We do not use third-party analytics, advertising, or crash-reporting SDKs, and we do not collect precise location, contacts, SMS, photos, call logs, advertising identifiers, or similar device data.
+
+### How and Why We Use Information
+
+We use the information described above for the following purposes:
+
+- **To provide the Software.** For example, to remember your host profiles and preferences, connect to the hosts you configure, and store credentials you ask us to save.
+- **To ensure quality and improve the Software.** For example, to keep local diagnostics that help you (and us, if you choose to share an exported log) troubleshoot issues, and to display the author's avatar on the About page.
+- **To protect the Software, our users, and the public.** For example, to verify host certificates, detect misconfiguration, and comply with legal obligations.
+- **To communicate with you.** For example, to respond when you email us with questions or feedback. We do not send marketing communications.
+
+#### Legal Bases for Collecting and Using Information (European Users)
+
+If you are in the European Economic Area, Switzerland, or the United Kingdom, our processing of your personal information is based on the following grounds: (1) processing necessary to fulfill our commitments to you under applicable terms or to provide the Software's features you request; (2) compliance with a legal obligation; (3) protection of your vital interests or those of another person; (4) our legitimate interest in providing, updating, securing, and improving the Software and in communicating with you; or (5) your consent, where required, for example before you enable optional features or when you contact us.
+
+### Sharing Information
+
+We do not sell, rent, or share your personal information with third parties for their own purposes. We share information only in the following limited circumstances:
+
+- **At your direction:** when you connect to a remote host, the data needed for the session (such as screen, audio, input, clipboard, and files you choose to transfer) is sent directly to the host you selected. When you open the About page, the avatar request goes to GitHub. When you click an external link, your browser or email client opens that third-party service.
+- **Service providers:** we do not use third-party service providers to process personal information on our behalf in connection with the Software. If this changes, we will update this policy and require providers to protect personal information consistently with this policy.
+- **Legal and regulatory requirements:** we may disclose information if required to do so by law, regulation, subpoena, court order, or other governmental request.
+- **To protect rights, property, and others:** we may disclose information when we believe in good faith that disclosure is reasonably necessary to protect the rights, property, or safety of iwmei team, our users, or the public.
+- **Business transfers:** if we are involved in a merger, acquisition, or sale of assets, information we hold (which, for the Software, is generally limited to support emails you sent us) may be transferred subject to this Privacy Policy.
+- **Aggregated or de-identified information:** we do not create or share aggregated or de-identified information about you.
+
+### How Long We Keep Information
+
+We keep information only as long as needed for the purposes described above.
+
+- Diagnostics logs are retained for at most 7 days and up to 10 MiB total on your device and are pruned automatically.
+- Host profiles, settings, trusted fingerprints, saved credentials, Sunshine pairing data, and avatar cache remain on your device until you delete them or uninstall the Software.
+- Email communications you send us are retained for as long as needed to respond and to maintain records of support requests, unless a longer period is required by law.
+
+### Security
+
+We work hard to protect information against unauthorized access, use, alteration, or destruction, and take reasonable measures to do so. The Software stores saved passwords in Windows Credential Manager, encrypts Sunshine pairing identities with Windows DPAPI, uses HTTPS for the About page avatar request, and sanitizes diagnostics before writing. No method of transmission or storage is completely secure, and we cannot guarantee absolute security. You are responsible for maintaining the security of your Windows account, device, network, and remote hosts.
+
+### Choices
+
+You have several choices about the information on your device:
+
+- **Limit the information you provide:** you can choose not to save host passwords, not to trust host certificates, and not to configure shared disks or file transfer.
+- **Disable optional features:** you can turn off clipboard synchronization, microphone transmission, local disk sharing, and file transfer in the Software or host settings.
+- **Delete local data:** you can delete host profiles, remove saved credentials in Windows Credential Manager, clear diagnostics logs in the Diagnostics page, delete the avatar cache, and delete the `%APPDATA%\Mirrorage` and `%LOCALAPPDATA%\Mirrorage` directories. Deleting data is irreversible.
+- **Avoid remote requests:** if you do not want the About page to refresh the avatar from GitHub, you can avoid opening the About page or block the request in your firewall. The Software falls back to the bundled avatar.
+- **Contact us:** to ask a question or exercise a right, email realyourpapa@gmail.com.
+
+### Your Rights
+
+Depending on where you live, you may have rights regarding your personal information, including the right to request access to, correction of, or deletion of your personal information; to object to or restrict our processing; to request portability; and to lodge a complaint with a supervisory authority.
+
+Because the Software operates locally and we do not maintain a server-side account or profile about you, most information is under your direct control on your device, and you can exercise access, correction, and deletion through the local files and Windows Credential Manager as described above. If you have contacted us by email and wish to access, correct, or delete that correspondence, or if you want to exercise any other right, contact us at realyourpapa@gmail.com. We may need to verify your identity before responding. If we deny your request, you may appeal by replying in writing, and we will review the appeal. You also have the right to complain to a data protection authority in your country of residence.
+
+#### European General Data Protection Regulation (GDPR)
+
+If you are located in a country that falls under the scope of the GDPR, you have the rights described above, subject to exemptions provided by law, including the rights to request access to, correction or deletion of, restriction of, or portability of your personal data, and to object to our processing. You also have the right to make a complaint to a government supervisory authority.
+
+#### US Privacy Laws
+
+Laws in some US states require us to provide residents with additional information about the categories of personal information we collect and share, where we get it, and how and why we use it. In the last 12 months, depending on the features you use, we may have processed the following categories locally or received them if you contacted us:
+
+- Identifiers (such as the email address you use to contact us, or host addresses and usernames you enter);
+- Internet or other electronic network activity information (such as local diagnostics logs and connection settings);
+- Geolocation data: we do not collect precise or approximate location data;
+- Commercial information, protected characteristics, audio/visual information, professional or employment information, education information, and inferences: we do not collect these categories; and
+- Sensitive personal information: we do not process sensitive personal information for the purpose of inferring characteristics about you.
+
+We do not sell personal information for money or other valuable consideration, and we do not share personal information for cross-context behavioral advertising. We do not knowingly sell or share personal information of consumers under 16. You may have the rights to request a copy of your personal information, request deletion or correction, opt out of sale or sharing, receive a portable copy, and not receive discriminatory treatment for exercising your rights. To exercise these rights, contact realyourpapa@gmail.com. You can also appeal a denial as described above.
+
+### Controllers and Responsible Companies
+
+The controller responsible for any personal information processing described in this policy is iwmei team, the operator of Mirrorage. You can contact the controller at realyourpapa@gmail.com.
+
+### How to Reach Us
+
+If you have a question about this Privacy Policy, or would like to contact us about your rights, please email realyourpapa@gmail.com.
+
+### Other Things You Should Know
+
+#### Transferring Information
+
+The Software does not send your personal information to our servers, and we do not operate servers that hold it. When you connect to a remote host, open the About page (GitHub avatar request), or visit a third-party link, information may be processed by that third party in its own country, including outside the European Economic Area, under its own privacy policy. Where we transfer information provided to us by email, we take appropriate measures as required by applicable law.
+
+#### Third-Party Software and Services
+
+The Software includes open-source components governed by their respective licenses, including the GNU Affero General Public License v3.0, the GNU General Public License, the MIT License, the Apache License 2.0, and the GNU Lesser General Public License, as identified in the repository's LICENSE, NOTICE.md, and LICENSES directory. These components do not send your personal information to us. If you use a third-party service or grant it access to your data, that data will be handled in accordance with the third party's privacy policy and practices, which you should review before use.
+
+#### Children's Privacy
+
+The Software is not directed to children under 13 (or 16 in Europe). We do not knowingly collect personal information from children. If you believe a child has provided personal information to us, contact us and we will delete it.
+
+#### Privacy Policy Changes
+
+We may change this Privacy Policy from time to time. We will post the updated policy in the Software or repository and update the "Last Updated" date. If we make material changes, we will provide additional notice where appropriate. Your further use of the Software after a change will be subject to the updated policy.
+
+#### Translation
+
+This Privacy Policy was prepared in English. We may translate it into other languages. In the event of a conflict between a translated version and the English version, the English version will control.
+
+Contact: iwmei team — realyourpapa@gmail.com

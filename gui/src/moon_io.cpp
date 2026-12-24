@@ -366,7 +366,7 @@ void moonConfigureInput(const MoonOpts& m){
 }
 static void switchPointer(HWND h,WPARAM key){
     int mode=key=='M'?pointer::switchMotion(input.mouseMode,input.lastAbsolute):pointer::switchCursor(input.mouseMode);
-    if(mode==input.mouseMode){moonDiagNotice(L"先切换到绝对鼠标模式，才能切换本地或主机光标。");return;}
+    if(mode==input.mouseMode){moonDiagNotice(tr(L"先切换到绝对鼠标模式，才能切换本地或主机光标。",L"Switch to absolute mouse mode before changing cursor type."));return;}
     if(mode)input.lastAbsolute=mode;
     precisionPad.stop();releaseTouch();
     const auto before=allButtons();input.buttons=input.ptpButtons=0;changeButtons(before);
@@ -380,7 +380,7 @@ static void switchPointer(HWND h,WPARAM key){
         clip(h);SetCursor(localCursor());
     }
     // This is a live override, like V+: leave the saved per-host preference alone.
-    moonDiagNotice(mode==0?L"相对鼠标":mode==1?L"绝对鼠标 · 主机光标":L"绝对鼠标 · 本地光标");
+    moonDiagNotice(mode==0?tr(L"相对鼠标",L"Relative mouse"):mode==1?tr(L"绝对鼠标 · 主机光标",L"Absolute mouse · host cursor"):tr(L"绝对鼠标 · 本地光标",L"Absolute mouse · local cursor"));
     moonInputConnected(h);
 }
 bool moonInput(HWND h,UINT msg,WPARAM w,LPARAM l,int width,int height){
@@ -588,7 +588,7 @@ void moonInputConnected(HWND h){
     int mode=input.mouseMode==2?LI_CURSOR_MODE_LOCAL:LI_CURSOR_MODE_VIDEO;
     int result=LiSetCursorMode(mode);
     if(mode==LI_CURSOR_MODE_LOCAL&&result!=LI_CURSOR_MODE_OK){
-        moonDiagNotice(result==LI_CURSOR_MODE_ERR_UNSUPPORTED?L"主机未支持光标形状同步；使用本机默认箭头，位置仍按绝对坐标发送。":L"主机光标同步未建立；使用本机默认箭头。");
+        moonDiagNotice(result==LI_CURSOR_MODE_ERR_UNSUPPORTED?tr(L"主机未支持光标形状同步；使用本机默认箭头，位置仍按绝对坐标发送。",L"Host cursor sync unsupported. Using the local arrow with absolute coordinates."):tr(L"主机光标同步未建立；使用本机默认箭头。",L"Host cursor sync unavailable. Using the local arrow."));
     }
     focus(h,GetForegroundWindow()==h);
 }

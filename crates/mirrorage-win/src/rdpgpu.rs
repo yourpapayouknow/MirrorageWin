@@ -196,11 +196,18 @@ impl RdpGpu {
         let media = Media::start()?;
         unsafe {
             let factory: IDXGIFactory2 = CreateDXGIFactory1()?;
-            let ordinal = u32::try_from(adapter)
-                .map_err(|_| WinError::InvalidArgument("DXGI adapter index"))?;
+            let ordinal = u32::try_from(adapter).map_err(|_| {
+                WinError::InvalidArgument(mirrorage_core::locale::tr(
+                    "DXGI 适配器序号",
+                    "DXGI adapter index",
+                ))
+            })?;
             let selected = factory.EnumAdapters1(ordinal)?;
             if selected.GetDesc1()?.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 {
-                return Err(gpu_err("RDP requires a hardware GPU adapter"));
+                return Err(gpu_err(mirrorage_core::locale::tr(
+                    "RDP 需要硬件 GPU 适配器",
+                    "RDP requires a hardware GPU adapter",
+                )));
             }
             let (mut dev, mut context) = (None, None);
             D3D11CreateDevice(
@@ -214,9 +221,18 @@ impl RdpGpu {
                 None,
                 Some(&mut context),
             )?;
-            let dev: ID3D11Device = dev.ok_or_else(|| gpu_err("D3D11 device missing"))?;
-            let context: ID3D11DeviceContext =
-                context.ok_or_else(|| gpu_err("D3D11 context missing"))?;
+            let dev: ID3D11Device = dev.ok_or_else(|| {
+                gpu_err(mirrorage_core::locale::tr(
+                    "缺少 D3D11 设备",
+                    "D3D11 device missing",
+                ))
+            })?;
+            let context: ID3D11DeviceContext = context.ok_or_else(|| {
+                gpu_err(mirrorage_core::locale::tr(
+                    "缺少 D3D11 上下文",
+                    "D3D11 context missing",
+                ))
+            })?;
             let video: ID3D11VideoDevice = dev.cast()?;
             let profile = D3D11_DECODER_PROFILE_H264_VLD_NOFGT;
             let supported = (0..video.GetVideoDecoderProfileCount()).any(|index| {
@@ -229,9 +245,10 @@ impl RdpGpu {
                     .CheckVideoDecoderFormat(&profile, DXGI_FORMAT_NV12)?
                     .as_bool()
             {
-                return Err(gpu_err(
+                return Err(gpu_err(mirrorage_core::locale::tr(
+                    "所选 D3D11 适配器没有 H.264 NV12 硬件解码器",
                     "selected D3D11 adapter has no H.264 NV12 hardware decoder",
-                ));
+                )));
             }
             let video_ctx = context.cast()?;
             let multithread: ID3D11Multithread = context.cast()?;
@@ -259,12 +276,19 @@ impl RdpGpu {
             factory.MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER)?;
             let (mut token, mut manager) = (0, None);
             MFCreateDXGIDeviceManager(&mut token, &mut manager)?;
-            let manager =
-                manager.ok_or_else(|| gpu_err("Media Foundation DXGI device manager missing"))?;
+            let manager = manager.ok_or_else(|| {
+                gpu_err(mirrorage_core::locale::tr(
+                    "缺少 Media Foundation DXGI 设备管理器",
+                    "Media Foundation DXGI device manager missing",
+                ))
+            })?;
             manager.ResetDevice(&dev, token)?;
             let ready = chain.GetFrameLatencyWaitableObject();
             if ready.is_invalid() {
-                return Err(gpu_err("DXGI frame latency event unavailable"));
+                return Err(gpu_err(mirrorage_core::locale::tr(
+                    "DXGI 帧延迟事件不可用",
+                    "DXGI frame latency event unavailable",
+                )));
             }
             Ok(Self {
                 dev,
@@ -287,7 +311,10 @@ impl RdpGpu {
     /// 创建供 GPU 填色、复制和呈现的 BGRA 表面。
     pub fn texture(&self, width: u32, height: u32) -> Result<ID3D11Texture2D> {
         if width == 0 || height == 0 || width > 8192 || height > 8192 {
-            return Err(WinError::InvalidArgument("RDP surface dimensions"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "RDP 图形表面尺寸",
+                "RDP surface dimensions",
+            )));
         }
         let desc = D3D11_TEXTURE2D_DESC {
             Width: width,
@@ -307,13 +334,21 @@ impl RdpGpu {
         unsafe {
             self.dev.CreateTexture2D(&desc, None, Some(&mut tex))?;
         }
-        tex.ok_or_else(|| gpu_err("D3D11 texture missing"))
+        tex.ok_or_else(|| {
+            gpu_err(mirrorage_core::locale::tr(
+                "缺少 D3D11 纹理",
+                "D3D11 texture missing",
+            ))
+        })
     }
 
     /// 按窗口呈现尺寸调整交换链。
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
         if width == 0 || height == 0 || width > 8192 || height > 8192 {
-            return Err(WinError::InvalidArgument("RDP desktop dimensions"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "RDP 桌面尺寸",
+                "RDP desktop dimensions",
+            )));
         }
         if (width, height) != (self.width, self.height) {
             unsafe {
@@ -340,7 +375,12 @@ impl RdpGpu {
         unsafe {
             self.dev
                 .CreateRenderTargetView(tex, None, Some(&mut view))?;
-            let view = view.ok_or_else(|| gpu_err("D3D11 render target view missing"))?;
+            let view = view.ok_or_else(|| {
+                gpu_err(mirrorage_core::locale::tr(
+                    "缺少 D3D11 渲染目标视图",
+                    "D3D11 render target view missing",
+                ))
+            })?;
             ctx.ClearView(&view, &color, Some(&[rect]));
         }
         Ok(())
@@ -385,7 +425,10 @@ impl RdpGpu {
     pub fn upload(&self, dst: &ID3D11Texture2D, rect: Rect, data: &[u8]) -> Result<()> {
         let pitch = (rect.right - rect.left) * 4;
         if data.len() != (pitch * (rect.bottom - rect.top)) as usize {
-            return Err(WinError::InvalidArgument("RDP raw bitmap length"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "RDP 原始位图长度",
+                "RDP raw bitmap length",
+            )));
         }
         let region = D3D11_BOX {
             left: rect.left,
@@ -451,10 +494,12 @@ impl RdpGpu {
                         Some(DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709),
                     )?);
                 }
-                let scale = self
-                    .scaled
-                    .as_ref()
-                    .ok_or_else(|| gpu_err("D3D11 scaler missing"))?;
+                let scale = self.scaled.as_ref().ok_or_else(|| {
+                    gpu_err(mirrorage_core::locale::tr(
+                        "缺少 D3D11 缩放器",
+                        "D3D11 scaler missing",
+                    ))
+                })?;
                 self.blit(scale, desktop, 0)?;
                 self.copy(
                     &scale.texture,
@@ -486,7 +531,10 @@ impl RdpGpu {
                 CoCreateInstance(&CLSID_MSH264DecoderMFT, None, CLSCTX_INPROC_SERVER)?;
             let attrs = mft.GetAttributes()?;
             if attrs.GetUINT32(&MF_SA_D3D11_AWARE)? == 0 {
-                return Err(gpu_err("H.264 transform is not D3D11-aware"));
+                return Err(gpu_err(mirrorage_core::locale::tr(
+                    "H.264 转换器不支持 D3D11",
+                    "H.264 transform is not D3D11-aware",
+                )));
             }
             let _ = attrs.SetUINT32(&MF_LOW_LATENCY, 1);
             attrs.SetUINT32(&MFT_DECODER_AUTOMATIC_SOFTWARE_FALLBACK, 0)?;
@@ -519,10 +567,12 @@ impl RdpGpu {
                 .then_some(DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P709);
             decoder.convert = Some(self.converter(size, size, color)?);
         }
-        let state = decoder
-            .convert
-            .as_ref()
-            .ok_or_else(|| gpu_err("D3D11 converter missing"))?;
+        let state = decoder.convert.as_ref().ok_or_else(|| {
+            gpu_err(mirrorage_core::locale::tr(
+                "缺少 D3D11 转换器",
+                "D3D11 converter missing",
+            ))
+        })?;
         self.blit(state, &picture.tex, picture.index)?;
         Ok(state.texture.clone())
     }
@@ -585,7 +635,12 @@ impl RdpGpu {
                 texture,
                 processor,
                 enumerator,
-                output: view.ok_or_else(|| gpu_err("D3D11 video processor output view missing"))?,
+                output: view.ok_or_else(|| {
+                    gpu_err(mirrorage_core::locale::tr(
+                        "缺少 D3D11 视频处理器输出视图",
+                        "D3D11 video processor output view missing",
+                    ))
+                })?,
             })
         }
     }
@@ -670,7 +725,10 @@ impl AvcDecoder {
     /// 提交 Annex B 访问单元并返回和输出样本配对的序号。
     pub fn push(&mut self, bytes: &[u8]) -> Result<i64> {
         if bytes.is_empty() || bytes.len() > 16 * 1024 * 1024 {
-            return Err(WinError::InvalidArgument("RDP H.264 access unit size"));
+            return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "RDP H.264 访问单元大小",
+                "RDP H.264 access unit size",
+            )));
         }
         let time = self.clock;
         unsafe {
@@ -711,25 +769,40 @@ impl AvcDecoder {
                     }
                     return Err(error.into());
                 }
-                let sample = sample.ok_or_else(|| gpu_err("H.264 transform returned no sample"))?;
+                let sample = sample.ok_or_else(|| {
+                    gpu_err(mirrorage_core::locale::tr(
+                        "H.264 转换器未返回样本",
+                        "H.264 transform returned no sample",
+                    ))
+                })?;
                 let buffer: IMFDXGIBuffer = sample.GetBufferByIndex(0)?.cast().map_err(|_| {
-                    gpu_err("H.264 output was not a GPU resource; software decoding is disabled")
+                    gpu_err(mirrorage_core::locale::tr(
+                        "H.264 输出非 GPU 资源，软件解码已禁用",
+                        "H.264 output was not a GPU resource; software decoding is disabled",
+                    ))
                 })?;
                 let mut raw = ptr::null_mut();
                 buffer.GetResource(&ID3D11Texture2D::IID, &mut raw)?;
                 if raw.is_null() {
-                    return Err(gpu_err("H.264 DXGI buffer returned no texture"));
+                    return Err(gpu_err(mirrorage_core::locale::tr(
+                        "H.264 DXGI 缓冲区未返回纹理",
+                        "H.264 DXGI buffer returned no texture",
+                    )));
                 }
                 let tex = ID3D11Texture2D::from_raw(raw);
                 let mut desc = D3D11_TEXTURE2D_DESC::default();
                 tex.GetDesc(&mut desc);
                 if desc.BindFlags & D3D11_BIND_DECODER.0 as u32 == 0 {
-                    return Err(gpu_err("H.264 output was not a D3D11 decoder surface"));
+                    return Err(gpu_err(mirrorage_core::locale::tr(
+                        "H.264 输出非 D3D11 解码器表面",
+                        "H.264 output was not a D3D11 decoder surface",
+                    )));
                 }
                 if desc.Format != DXGI_FORMAT_NV12 || desc.Width == 0 || desc.Height == 0 {
-                    return Err(gpu_err(
+                    return Err(gpu_err(mirrorage_core::locale::tr(
+                        "H.264 硬解输出未返回 NV12 纹理",
                         "hardware H.264 output did not return an NV12 texture",
-                    ));
+                    )));
                 }
                 return Ok(Some(Picture {
                     time: sample.GetSampleTime()?,
@@ -740,7 +813,10 @@ impl AvcDecoder {
                 }));
             }
         }
-        Err(gpu_err("H.264 output type changed repeatedly"))
+        Err(gpu_err(mirrorage_core::locale::tr(
+            "H.264 输出类型反复变更",
+            "H.264 output type changed repeatedly",
+        )))
     }
 }
 
@@ -755,7 +831,10 @@ fn pick_nv12(mft: &IMFTransform) -> Result<()> {
             }
         }
     }
-    Err(gpu_err("H.264 transform does not offer NV12"))
+    Err(gpu_err(mirrorage_core::locale::tr(
+        "H.264 转换器未提供 NV12",
+        "H.264 transform does not offer NV12",
+    )))
 }
 
 #[cfg(test)]

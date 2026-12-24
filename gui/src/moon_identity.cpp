@@ -1,5 +1,6 @@
 // Sunshine GameStream identity. Private keys at rest use current-user DPAPI.
 #include "head.h"
+#include "mrg_locale.h"
 #include "moon_identity.h"
 #include <dpapi.h>
 #include <openssl/buffer.h>
@@ -11,16 +12,16 @@
 namespace mrg::moon {
 namespace fs = std::filesystem;
 namespace {
-void good(int rc) { require(rc > 0, L"无法完成本机身份的加密操作"); }
+void good(int rc) { require(rc > 0, tr(L"无法完成本机身份的加密操作",L"Unable to encrypt local identity")); }
 Bytes bioData(BIO *b) {
     BUF_MEM *m = nullptr;
     BIO_get_mem_ptr(b, &m);
-    require(m != nullptr, L"无法读取证书");
+    require(m != nullptr, tr(L"无法读取证书",L"Cannot read certificate"));
     return {m->data, m->length};
 }
 Bytes pem(X509 *x) {
     Bio b(BIO_new(BIO_s_mem()));
-    require(!!b, L"内存不足");
+    require(!!b, tr(L"内存不足",L"Out of memory"));
     good(PEM_write_bio_X509(b.get(), x));
     return bioData(b.get());
 }
@@ -31,14 +32,14 @@ Key parseKey(const Bytes &s) {
 Bytes file(const fs::path &p, size_t limit) {
     std::error_code ec;
     if (!fs::exists(p, ec)) {
-        require(!ec, L"无法检查配对文件");
+        require(!ec, tr(L"无法检查配对文件",L"Cannot inspect pairing file"));
         return {};
     }
     auto sz = fs::file_size(p, ec);
-    require(!ec && sz > 0 && sz <= limit, L"配对文件长度无效");
+    require(!ec && sz > 0 && sz <= limit, tr(L"配对文件长度无效",L"Invalid pairing file size"));
     std::ifstream in(p, std::ios::binary);
     Bytes s(size_t(sz), '\0');
-    require(bool(in.read(s.data(), s.size())), L"无法读取配对文件");
+    require(bool(in.read(s.data(), s.size())), tr(L"无法读取配对文件",L"Cannot read pairing file"));
     return s;
 }
 Bytes protect(const Bytes &s, bool enc) {
@@ -46,7 +47,7 @@ Bytes protect(const Bytes &s, bool enc) {
     BOOL ok = enc ? CryptProtectData(&src, L"Mirrorage Sunshine identity", nullptr, nullptr, nullptr,
                                      CRYPTPROTECT_UI_FORBIDDEN, &dst)
                   : CryptUnprotectData(&src, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &dst);
-    require(!!ok, L"Windows 无法读取或保护当前账户的配对身份");
+    require(!!ok, tr(L"Windows 无法读取或保护当前账户的配对身份",L"Windows cannot read or protect this account's pairing identity"));
     Bytes out((char *)dst.pbData, dst.cbData);
     SecureZeroMemory(dst.pbData, dst.cbData);
     LocalFree(dst.pbData);
@@ -83,7 +84,7 @@ Bytes unwrap(Bytes s) {
 fs::path localAppData() {
     wchar_t loc[32768]{};
     auto n = GetEnvironmentVariableW(L"LOCALAPPDATA", loc, 32768);
-    require(n && n < 32768 && fs::path(loc).is_absolute(), L"无法找到本机应用数据目录");
+    require(n && n < 32768 && fs::path(loc).is_absolute(), tr(L"无法找到本机应用数据目录",L"Cannot locate local app data directory"));
     return loc;
 }
 using Map = std::map<Bytes, Bytes>;
@@ -115,7 +116,7 @@ Map legacy(bool secrets) {
 }
 Cert generateCertificate(EVP_PKEY *key) {
     Cert x(X509_new());
-    require(bool(x), L"内存不足");
+    require(bool(x), tr(L"内存不足",L"Out of memory"));
     good(X509_set_version(x.get(), 2));
     auto serial = random(8);
     serial[0] &= 0x7f;
@@ -125,7 +126,7 @@ Cert generateCertificate(EVP_PKEY *key) {
     good(ASN1_INTEGER_set_uint64(X509_get_serialNumber(x.get()), sn ? sn : 1));
     require(X509_gmtime_adj(X509_getm_notBefore(x.get()), -3600) &&
                 X509_gmtime_adj(X509_getm_notAfter(x.get()), 60L * 60 * 24 * 365 * 20),
-            L"证书有效期无效");
+            tr(L"证书有效期无效",L"Invalid certificate validity period"));
     good(X509_set_pubkey(x.get(), key));
     auto name = X509_get_subject_name(x.get());
     good(X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, (const unsigned char *)"Mirrorage GameStream Client", -1,
@@ -135,7 +136,7 @@ Cert generateCertificate(EVP_PKEY *key) {
     return x;
 }
 std::filesystem::path pinPath(const Bytes &id) {
-    require(!id.empty() && id.size() <= 256, L"主机身份无效");
+    require(!id.empty() && id.size() <= 256, tr(L"主机身份无效",L"Invalid host identity"));
     return privateRoot() / L"hosts" / (hex(digest(id)) + ".pem");
 }
 } // namespace
@@ -156,7 +157,7 @@ Bytes hex(const Bytes &s) {
     return r;
 }
 Bytes unhex(const Bytes &s) {
-    require(s.size() % 2 == 0, L"主机返回了无效编码");
+    require(s.size() % 2 == 0, tr(L"主机返回了无效编码",L"Host returned invalid encoding"));
     auto nib = [](char c) {
         return c >= '0' && c <= '9'   ? c - '0'
                : c >= 'a' && c <= 'f' ? c - 'a' + 10
@@ -166,7 +167,7 @@ Bytes unhex(const Bytes &s) {
     Bytes r;
     for (size_t i = 0; i < s.size(); i += 2) {
         int a = nib(s[i]), b = nib(s[i + 1]);
-        require(a >= 0 && b >= 0, L"主机返回了无效编码");
+        require(a >= 0 && b >= 0, tr(L"主机返回了无效编码",L"Host returned invalid encoding"));
         r += char(a * 16 + b);
     }
     return r;
@@ -178,9 +179,9 @@ Bytes digest(const Bytes &s) {
     return {(char *)out, n};
 }
 Bytes aes(const Bytes &s, const Bytes &k, bool enc) {
-    require(k.size() == 16 && !s.empty() && s.size() % 16 == 0 && s.size() < 65536, L"配对挑战长度无效");
+    require(k.size() == 16 && !s.empty() && s.size() % 16 == 0 && s.size() < 65536, tr(L"配对挑战长度无效",L"Invalid pairing challenge length"));
     Ptr<EVP_CIPHER_CTX, EVP_CIPHER_CTX_free> ctx(EVP_CIPHER_CTX_new());
-    require(bool(ctx), L"内存不足");
+    require(bool(ctx), tr(L"内存不足",L"Out of memory"));
     good(EVP_CipherInit_ex(ctx.get(), EVP_aes_128_ecb(), nullptr, (const unsigned char *)k.data(), nullptr, enc));
     good(EVP_CIPHER_CTX_set_padding(ctx.get(), 0));
     Bytes out(s.size() + 16, '\0');
@@ -197,12 +198,12 @@ Cert parseCert(const Bytes &s) {
 Bytes certSignature(X509 *x) {
     const ASN1_BIT_STRING *sig = nullptr;
     X509_get0_signature(&sig, nullptr, x);
-    require(sig && sig->length > 0, L"证书缺少签名");
+    require(sig && sig->length > 0, tr(L"证书缺少签名",L"Certificate missing signature"));
     return {(char *)sig->data, size_t(sig->length)};
 }
 Bytes sign(EVP_PKEY *k, const Bytes &s) {
     Ptr<EVP_MD_CTX, EVP_MD_CTX_free> c(EVP_MD_CTX_new());
-    require(!!c, L"内存不足");
+    require(!!c, tr(L"内存不足",L"Out of memory"));
     good(EVP_DigestSignInit(c.get(), nullptr, EVP_sha256(), nullptr, k));
     size_t n = 0;
     good(EVP_DigestSign(c.get(), nullptr, &n, (unsigned char *)s.data(), s.size()));
@@ -220,7 +221,7 @@ bool verify(X509 *x, const Bytes &s, const Bytes &signature) {
 void atomicWrite(const fs::path &path, const Bytes &s) {
     std::error_code ec;
     fs::create_directories(path.parent_path(), ec);
-    require(!ec, L"无法创建本机配对目录");
+    require(!ec, tr(L"无法创建本机配对目录",L"Cannot create local pairing directory"));
     auto tmp = path;
     tmp += L"." + utftow(hex(random(8))) + L".tmp";
     {
@@ -229,12 +230,12 @@ void atomicWrite(const fs::path &path, const Bytes &s) {
         f.close();
         if (!f) {
             fs::remove(tmp, ec);
-            throw Issue(L"无法写入本机配对数据");
+            throw Issue(tr(L"无法写入本机配对数据",L"Cannot write local pairing data"));
         }
     }
     if (!MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         fs::remove(tmp, ec);
-        throw Issue(L"配对数据保存失败");
+        throw Issue(tr(L"配对数据保存失败",L"Failed to save pairing data"));
     }
 }
 std::shared_ptr<const Identity> identity() {
@@ -242,7 +243,7 @@ std::shared_ptr<const Identity> identity() {
     auto root = privateRoot();
     std::error_code ec;
     fs::create_directories(root, ec);
-    require(!ec, L"无法建立配对目录");
+    require(!ec, tr(L"无法建立配对目录",L"Cannot create pairing directory"));
     struct Lock {
         HANDLE h = INVALID_HANDLE_VALUE;
         ~Lock() {
@@ -257,7 +258,7 @@ std::shared_ptr<const Identity> identity() {
             break;
         Sleep(30);
     }
-    require(lock.h != INVALID_HANDLE_VALUE, L"本机配对身份正由其他程序使用");
+    require(lock.h != INVALID_HANDLE_VALUE, tr(L"本机配对身份正由其他程序使用",L"Another process is using this PC's pairing identity"));
     auto path = root / L"identity.dpapi";
     auto raw = file(path, 128 * 1024);
     auto out = std::make_shared<Identity>();
@@ -265,7 +266,7 @@ std::shared_ptr<const Identity> identity() {
     if (!raw.empty()) {
         auto plain = protect(raw, false);
         auto a = plain.find('\0'), b = plain.find('\0', a + 1);
-        require(a != plain.npos && b != plain.npos, L"已保存身份损坏");
+        require(a != plain.npos && b != plain.npos, tr(L"已保存身份损坏",L"Saved identity is damaged"));
         out->uid = plain.substr(0, a);
         out->pem = plain.substr(a + 1, b - a - 1);
         priv = plain.substr(b + 1);
@@ -278,11 +279,11 @@ std::shared_ptr<const Identity> identity() {
             out->uid = old["uniqueid"];
         } else {
             out->key = Key(EVP_RSA_gen(2048));
-            require(!!out->key, L"创建身份失败");
+            require(!!out->key, tr(L"创建身份失败",L"Identity creation failed"));
             out->cert = generateCertificate(out->key.get());
             out->pem = pem(out->cert.get());
             Bio b(BIO_new(BIO_s_mem()));
-            require(!!b, L"内存不足");
+            require(!!b, tr(L"内存不足",L"Out of memory"));
             good(PEM_write_bio_PrivateKey(b.get(), out->key.get(), nullptr, nullptr, 0, nullptr, nullptr));
             priv = bioData(b.get());
         }
@@ -295,7 +296,7 @@ std::shared_ptr<const Identity> identity() {
         out->key = parseKey(priv);
     require(out->cert && out->key && X509_check_private_key(out->cert.get(), out->key.get()) == 1 &&
                 out->uid.size() <= 16 && out->uid.find_first_not_of("0123456789abcdefABCDEF") == Bytes::npos,
-            L"本机原有配对身份无效，已保留原文件");
+            tr(L"本机原有配对身份无效，已保留原文件",L"The previous local pairing identity is invalid. Original files retained."));
     if (raw.empty()) {
         Bytes plain = out->uid + '\0' + out->pem + '\0' + priv;
         atomicWrite(path, protect(plain, true));
@@ -324,13 +325,13 @@ Cert pinFor(const Bytes &id) {
     if (s.empty())
         return {};
     auto x = parseCert(s);
-    require(!!x, L"已保存的主机证书无效，请重新配对");
+    require(!!x, tr(L"已保存的主机证书无效，请重新配对",L"Invalid saved host certificate. Pair again."));
     return x;
 }
 void savePin(const Bytes &id, const Bytes &cert) {
     auto old = pinFor(id);
     auto x = parseCert(cert);
-    require(x && (!old || X509_cmp(old.get(), x.get()) == 0), L"此主机证书已更改，原配对未被覆盖");
+    require(x && (!old || X509_cmp(old.get(), x.get()) == 0), tr(L"此主机证书已更改，原配对未被覆盖",L"Host certificate changed. Existing pairing data retained."));
     atomicWrite(pinPath(id), cert);
 }
 } // namespace mrg::moon

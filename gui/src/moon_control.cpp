@@ -1,5 +1,6 @@
 // In-process Sunshine/V+ control plane; no shell, Qt or external client.
 #include "head.h"
+#include "mrg_locale.h"
 #include "moon_control.h"
 #include "moon_identity.h"
 #include "moon_file_transport.h"
@@ -58,7 +59,7 @@ template <class F> MoonReply safely(F &&f) {
     } catch (const Unpaired &) {
         MoonReply r;
         r.pairingRequired = true;
-        r.message = L"此主机需要在配置页完成 PIN 配对";
+        r.message = tr(L"此主机需要在配置页完成 PIN 配对",L"Pair this host with a PIN in host setup first");
         return r;
     } catch (const Issue &e) {
         MoonReply r;
@@ -66,19 +67,19 @@ template <class F> MoonReply safely(F &&f) {
         return r;
     } catch (...) {
         MoonReply r;
-        r.message = L"Sunshine 响应格式错误或本机资源不足";
+        r.message = tr(L"Sunshine 响应格式错误或本机资源不足",L"Malformed Sunshine response or insufficient local resources");
         return r;
     }
 }
 Xml parse(const Bytes &data) {
-    require(!data.empty() && data.size() < 4200000, L"Sunshine 响应长度无效");
+    require(!data.empty() && data.size() < 4200000, tr(L"Sunshine 响应长度无效",L"Invalid Sunshine response length"));
     Microsoft::WRL::ComPtr<IStream> in;
     in.Attach(SHCreateMemStream((const BYTE *)data.data(), UINT(data.size())));
     Microsoft::WRL::ComPtr<IXmlReader> x;
     require(in && SUCCEEDED(CreateXmlReader(__uuidof(IXmlReader), (void **)x.GetAddressOf(), nullptr)) &&
                 SUCCEEDED(x->SetProperty(XmlReaderProperty_DtdProcessing, DtdProcessing_Prohibit)) &&
                 SUCCEEDED(x->SetProperty(XmlReaderProperty_MaxElementDepth, 16)) && SUCCEEDED(x->SetInput(in.Get())),
-            L"无法初始化 XML 读取器");
+            tr(L"无法初始化 XML 读取器",L"Cannot initialize XML reader"));
     Xml result;
     std::vector<Bytes> path;
     bool root = false;
@@ -87,25 +88,25 @@ Xml parse(const Bytes &data) {
     while ((hr = x->Read(&t)) == S_OK) {
         const wchar_t *v = nullptr;
         UINT n = 0, d = 0;
-        require(SUCCEEDED(x->GetDepth(&d)) && d < 16, L"主机响应嵌套过深");
+        require(SUCCEEDED(x->GetDepth(&d)) && d < 16, tr(L"主机响应嵌套过深",L"Host response nesting too deep"));
         if (t == XmlNodeType_Element) {
-            require(SUCCEEDED(x->GetLocalName(&v, &n)), L"无效 XML 标签");
+            require(SUCCEEDED(x->GetLocalName(&v, &n)), tr(L"无效 XML 标签",L"Invalid XML tag"));
             path.resize(d + 1);
             path[d] = wtoutf(std::wstring(v, n));
             if (d == 0) {
                 require(!root && path[d] == "root" && x->MoveToAttributeByName(L"status_code", nullptr) == S_OK &&
                             SUCCEEDED(x->GetValue(&v, &n)),
-                        L"响应不是 GameStream 服务");
+                        tr(L"响应不是 GameStream 服务",L"Response is not a GameStream service"));
                 std::wstring code(v, n);
                 root = true;
                 if (code == L"401" || code == L"403")
                     throw Unpaired();
                 if (code != L"200")
-                    throw Issue(L"Sunshine 返回状态 " + code);
+                    throw Issue(tr(L"Sunshine 返回状态 ",L"Sunshine returned status ") + code);
                 x->MoveToElement();
             }
             if (d == 1 && path[1] == "App") {
-                require(result.apps.size() < 4096, L"主机应用数过多");
+                require(result.apps.size() < 4096, tr(L"主机应用数过多",L"Too many host applications"));
                 result.apps.emplace_back();
             }
         } else if ((t == XmlNodeType_Text || t == XmlNodeType_CDATA) && SUCCEEDED(x->GetValue(&v, &n))) {
@@ -115,7 +116,7 @@ Xml parse(const Bytes &data) {
                 result.apps.back()[path[2]] += wtoutf(std::wstring(v, n));
         }
     }
-    require(root && hr == S_FALSE, L"Sunshine XML 返回不完整");
+    require(root && hr == S_FALSE, tr(L"Sunshine XML 返回不完整",L"Incomplete Sunshine XML response"));
     return result;
 }
 // The pinned leaf, proven during PIN pairing, is this peer's trust anchor.
@@ -136,20 +137,20 @@ struct Endpoint {
 };
 Endpoint endpoint(const std::wstring &peer) {
     std::wstring h = peer, port;
-    require(!peer.empty() && peer.size() <= 260, L"无效主机地址");
+    require(!peer.empty() && peer.size() <= 260, tr(L"无效主机地址",L"Invalid host address"));
     if (h.front() == L'[') {
         auto p = h.find(L']');
-        require(p != h.npos, L"无效 IPv6 地址");
+        require(p != h.npos, tr(L"无效 IPv6 地址",L"Invalid IPv6 address"));
         if (p + 1 < h.size()) {
-            require(h[p + 1] == L':', L"无效端口");
+            require(h[p + 1] == L':', tr(L"无效端口",L"Invalid port"));
             port = h.substr(p + 2);
-            require(!port.empty(), L"无效端口");
+            require(!port.empty(), tr(L"无效端口",L"Invalid port"));
         }
         h = h.substr(1, p - 1);
     } else if (auto p = h.find(L':'); p != h.npos && p == h.rfind(L':')) {
         port = h.substr(p + 1);
         h.resize(p);
-        require(!port.empty(), L"无效端口");
+        require(!port.empty(), tr(L"无效端口",L"Invalid port"));
     }
     int p = port.empty() ? 47989 : integer(wtoutf(port));
     require(!h.empty() && h.front() != L'-' && p > 0 && p <= 65535 &&
@@ -157,7 +158,7 @@ Endpoint endpoint(const std::wstring &peer) {
                             [](wchar_t c) {
                                 return iswalnum(c) || c == L':' || c == L'.' || c == L'-' || c == L'_' || c == L'%';
                             }),
-            L"无效主机地址或端口");
+            tr(L"无效主机地址或端口",L"Invalid host address or port"));
     return {wtoutf(h), p};
 }
 Bio dial(const Endpoint &ep, int port, const Identity &id, X509 *pin, int seconds) {
@@ -170,7 +171,7 @@ Bio dial(const Endpoint &ep, int port, const Identity &id, X509 *pin, int second
         require(!!tls && SSL_CTX_set_min_proto_version(tls.get(), TLS1_2_VERSION) > 0 &&
                     SSL_CTX_use_certificate(tls.get(), id.cert.get()) == 1 &&
                     SSL_CTX_use_PrivateKey(tls.get(), id.key.get()) == 1,
-                L"无法初始化身份验证 TLS");
+                tr(L"无法初始化身份验证 TLS",L"Could not initialize TLS for authentication"));
         SSL_CTX_set_verify(tls.get(), SSL_VERIFY_PEER, nullptr);
         SSL_CTX_set_cert_verify_callback(tls.get(), verifyPinned, pin);
         wire.reset(BIO_new_ssl_connect(tls.get()));
@@ -178,15 +179,15 @@ Bio dial(const Endpoint &ep, int port, const Identity &id, X509 *pin, int second
         wire.reset(BIO_new(BIO_s_connect()));
     require(!!wire && BIO_set_conn_hostname(wire.get(), host.c_str()) > 0 &&
                 BIO_set_conn_port(wire.get(), std::to_string(port).c_str()) > 0,
-            L"无法初始化主机连接");
-    require(BIO_do_connect_retry(wire.get(), std::min(seconds, 7), 50) > 0, L"无法连接主机或主机固定证书验证失败");
+            tr(L"无法初始化主机连接",L"Could not initialize host connection"));
+    require(BIO_do_connect_retry(wire.get(), std::min(seconds, 7), 50) > 0, tr(L"无法连接主机或主机固定证书验证失败",L"Unable to connect or verify the pinned host certificate"));
     BIO_set_nbio(wire.get(), 1); // limit response waits, including fragmented reads
     if (pin) {
         SSL *s = nullptr;
         BIO_get_ssl(wire.get(), &s);
         require(s && SSL_get_verify_result(s) == X509_V_OK && SSL_get0_peer_certificate(s) &&
                     X509_cmp(pin, SSL_get0_peer_certificate(s)) == 0,
-                L"主机固定证书验证失败");
+                tr(L"主机固定证书验证失败",L"Pinned host certificate verification failed"));
     }
     return wire;
 }
@@ -202,30 +203,30 @@ Bytes request(const Endpoint &ep, int port, const Identity &id, X509 *pin, const
                 OSSL_HTTP_REQ_CTX_add1_header(req.get(), "Connection", "close") &&
                 OSSL_HTTP_REQ_CTX_set_expected(req.get(), nullptr, 0, seconds, 0) &&
                 OSSL_HTTP_REQ_CTX_set1_req(req.get(), nullptr, nullptr, nullptr),
-            L"无法创建主机请求");
+            tr(L"无法创建主机请求",L"Cannot create host request"));
     OSSL_HTTP_REQ_CTX_set_max_response_length(req.get(), static_cast<unsigned long>(max));
     auto *body = OSSL_HTTP_REQ_CTX_exchange(req.get());
-    require(body, L"Sunshine 请求失败、超时或拒绝了该功能");
+    require(body, tr(L"Sunshine 请求失败、超时或拒绝了该功能",L"Sunshine request failed, timed out or feature was denied"));
     auto expected = OSSL_HTTP_REQ_CTX_get_resp_len(req.get());
-    require(expected <= max, L"主机响应过大");
+    require(expected <= max, tr(L"主机响应过大",L"Host response too large"));
     Bytes out;
     char buf[16384];
     while (!expected || out.size() < expected) {
-        require(std::time(nullptr) <= deadline, L"读取主机响应超时");
+        require(std::time(nullptr) <= deadline, tr(L"读取主机响应超时",L"Host response timed out"));
         auto remaining = expected ? expected - out.size() : sizeof(buf);
         int n = BIO_read(body, buf, int(std::min<size_t>(sizeof(buf), remaining)));
         if (n > 0) {
-            require(out.size() + n <= max, L"主机响应过大");
+            require(out.size() + n <= max, tr(L"主机响应过大",L"Host response too large"));
             out.append(buf, n);
             continue;
         }
         if (BIO_should_retry(body)) {
-            require(BIO_wait(body, deadline, 50) > 0, L"读取主机响应超时");
+            require(BIO_wait(body, deadline, 50) > 0, tr(L"读取主机响应超时",L"Host response timed out"));
             continue;
         }
         break;
     }
-    require(!out.empty() && (!expected || out.size() == expected), L"主机响应不完整");
+    require(!out.empty() && (!expected || out.size() == expected), tr(L"主机响应不完整",L"Incomplete host response"));
     return out;
 }
 struct Client {
@@ -238,9 +239,9 @@ struct Client {
     explicit Client(const std::wstring &peer) : ep(endpoint(peer)), id(identity()) {
         info = xml("serverinfo", "", false).fields;
         uuid = info["uniqueid"];
-        require(!uuid.empty() && !info["appversion"].empty(), L"无效主机信息");
+        require(!uuid.empty() && !info["appversion"].empty(), tr(L"无效主机信息",L"Invalid host information"));
         https = integer(info["HttpsPort"], ep.port - 5);
-        require(https > 0 && https <= 65535, L"无效 HTTPS 端口");
+        require(https > 0 && https <= 65535, tr(L"无效 HTTPS 端口",L"Invalid HTTPS port"));
         pin = pinFor(uuid);
     }
     Bytes get(const Bytes &verb, const Bytes &args, bool secure = true, int secs = 8, size_t limit = 2 * 1024 * 1024) {
@@ -262,7 +263,7 @@ struct Client {
         if (!pin)
             throw Unpaired();
         info = xml("serverinfo", "", true, timeout).fields;
-        require(info["uniqueid"] == uuid, L"配对主机身份与当前主机不符");
+        require(info["uniqueid"] == uuid, tr(L"配对主机身份与当前主机不符",L"Paired identity does not match this host"));
         if (info["PairStatus"] != "1")
             throw Unpaired();
     }
@@ -273,9 +274,9 @@ struct Client {
         };
         if (ends("_SERVER_FREE"))
             return 0;
-        require(ends("_SERVER_BUSY"), L"主机应用状态未知");
+        require(ends("_SERVER_BUSY"), tr(L"主机应用状态未知",L"Unknown host application state"));
         const int id = integer(info["currentgame"]);
-        require(id > 0, L"主机返回无效应用编号");
+        require(id > 0, tr(L"主机返回无效应用编号",L"Invalid application ID returned by host"));
         return id;
     }
 };
@@ -320,7 +321,7 @@ MoonReply catalog(Client &c, bool fetch, bool useCache = false, bool update = fa
     }
     Bytes fresh;
     if (!loaded) { fresh = c.get("applist", ""); list = parse(fresh); }
-    MoonReply reply = ok(L"已配对");
+    MoonReply reply = ok(tr(L"已配对",L"Paired"));
     reply.serverId = utftow(c.uuid);
     reply.supportsPhysicalModes = c.info["FoundationPhysicalScreenModes"] == "1";
     reply.currentGame = c.current();
@@ -328,7 +329,7 @@ MoonReply catalog(Client &c, bool fetch, bool useCache = false, bool update = fa
     for (auto &item : list.apps) {
         int id = integer(item["ID"]);
         auto title = item["AppTitle"];
-        require(id > 0 && !title.empty() && seen.insert(id).second, L"主机应用 ID 或名称无效");
+        require(id > 0 && !title.empty() && seen.insert(id).second, tr(L"主机应用 ID 或名称无效",L"Invalid host app ID or name"));
         reply.appIds.push_back(id);
         reply.apps.push_back(utftow(title));
         std::error_code ec;
@@ -339,18 +340,22 @@ MoonReply catalog(Client &c, bool fetch, bool useCache = false, bool update = fa
     if (fetch) {
         auto until = GetTickCount64() + 10000;
         for (size_t i = 0; i < reply.apps.size() && GetTickCount64() < until;) {
-            std::vector<std::future<std::wstring>> batch;
+            std::vector<std::pair<size_t,std::future<std::wstring>>> batch;
             size_t base = i;
             for (; i < reply.apps.size() && i < base + 4; ++i) {
+                // The cache paths were checked above. Only an explicit refresh
+                // or a missing file needs a worker and another cover lookup.
+                if (!update && !reply.appArtPaths[i].empty())
+                    continue;
                 auto name = wtoutf(reply.apps[i]);
                 int id = reply.appIds[i];
-                batch.emplace_back(std::async(std::launch::async, [&c, id, name, update] { return art(c, id, name, update); }));
+                batch.emplace_back(i, std::async(std::launch::async, [&c, id, name, update] { return art(c, id, name, update); }));
             }
-            for (size_t j = 0; j < batch.size(); ++j)
-                reply.appArtPaths[base + j] = batch[j].get();
+            for (auto &[index, result] : batch)
+                reply.appArtPaths[index] = result.get();
         }
     }
-    reply.message += L" · " + std::to_wstring(reply.apps.size()) + L" 个应用";
+    reply.message += L" · " + std::to_wstring(reply.apps.size()) + tr(L" 个应用",L" apps");
     return reply;
 }
 } // namespace
@@ -361,7 +366,7 @@ MoonReply moonGallery(const std::wstring &peer, bool update) {
     return safely([&] { Client c(peer); c.auth(); return catalog(c,true,true,update); });
 }
 MoonReply moonCheckPair(const std::wstring &peer) {
-    return safely([&] { Client c(peer); c.auth(); auto r=ok(L"已配对");
+    return safely([&] { Client c(peer); c.auth(); auto r=ok(tr(L"已配对",L"Paired"));
         r.serverId=utftow(c.uuid); r.currentGame=c.current();
         r.supportsPhysicalModes=c.info["FoundationPhysicalScreenModes"]=="1"; return r; });
 }
@@ -375,46 +380,46 @@ MoonReply moonApps(const std::wstring &peer, bool fetch) {
 MoonReply moonPair(const std::wstring &peer, const std::wstring &pin) {
     return safely([&] {
         using namespace moon;
-        require(pin.size() == 4 && pin.find_first_not_of(L"0123456789") == pin.npos, L"需要四位数字 PIN");
+        require(pin.size() == 4 && pin.find_first_not_of(L"0123456789") == pin.npos, tr(L"需要四位数字 PIN",L"A four-digit PIN is required"));
         Client c(peer);
         if (c.pin) {
             try {
                 c.auth();
-                auto r=ok(L"已配对");r.serverId=utftow(c.uuid);return r;
+                auto r=ok(tr(L"已配对",L"Paired"));r.serverId=utftow(c.uuid);return r;
             } catch (const Unpaired &) {
             }
         }
         require(integer(c.info["appversion"].substr(0, c.info["appversion"].find('.'))) >= 7,
-                L"本机配对仅支持 Sunshine / GameStream 第 7 代及以上");
+                tr(L"本机配对仅支持 Sunshine / GameStream 第 7 代及以上",L"Local pairing requires Sunshine/GameStream generation 7 or later"));
         auto salt = random(16), key = digest(salt + wtoutf(pin)).substr(0, 16);
         auto stage = [&](const Bytes &query, bool secure = false, int secs = 8) {
             auto r = c.xml("pair", "devicename=roth&updateState=1&" + query, secure, secs);
-            require(r.fields["paired"] == "1", L"主机拒绝配对，请在 Sunshine 管理页确认 PIN");
+            require(r.fields["paired"] == "1", tr(L"主机拒绝配对，请在 Sunshine 管理页确认 PIN",L"Host rejected pairing. Confirm the PIN in Sunshine settings."));
             return r.fields;
         };
         auto serverPem = unhex(
             stage("phrase=getservercert&salt=" + hex(salt) + "&clientcert=" + hex(c.id->pem), false, 120)["plaincert"]);
         auto candidate = parseCert(serverPem);
         require(!!candidate && (!c.pin || X509_cmp(c.pin.get(), candidate.get()) == 0),
-                L"主机证书无效或与已有身份不符");
+                tr(L"主机证书无效或与已有身份不符",L"Host certificate is invalid or differs from the saved identity"));
         auto challenge = random(16);
         auto serverResponse =
             aes(unhex(stage("clientchallenge=" + hex(aes(challenge, key, true)))["challengeresponse"]), key, false);
-        require(serverResponse.size() == 48, L"不完整的配对挑战");
+        require(serverResponse.size() == 48, tr(L"不完整的配对挑战",L"Incomplete pairing challenge"));
         auto secret = random(16);
         auto answer = digest(serverResponse.substr(32, 16) + certSignature(c.id->cert.get()) + secret);
         auto signedSecret = unhex(stage("serverchallengeresp=" + hex(aes(answer, key, true)))["pairingsecret"]);
         require(signedSecret.size() > 16 &&
                     verify(candidate.get(), signedSecret.substr(0, 16), signedSecret.substr(16)),
-                L"配对失败：主机签名验证失败");
+                tr(L"配对失败：主机签名验证失败",L"Pairing failed: host signature verification failed"));
         auto want = digest(challenge + certSignature(candidate.get()) + signedSecret.substr(0, 16));
-        require(CRYPTO_memcmp(want.data(), serverResponse.data(), 32) == 0, L"PIN 不一致，配对已终止");
+        require(CRYPTO_memcmp(want.data(), serverResponse.data(), 32) == 0, tr(L"PIN 不一致，配对已终止",L"PIN mismatch. Pairing cancelled."));
         stage("clientpairingsecret=" + hex(secret + sign(c.id->key.get(), secret)));
         c.pin = std::move(candidate);
         stage("phrase=pairchallenge", true);
         c.auth();
         savePin(c.uuid, serverPem);
-        auto r=ok(L"已配对");r.serverId=utftow(c.uuid);return r;
+        auto r=ok(tr(L"已配对",L"Paired"));r.serverId=utftow(c.uuid);return r;
     });
 }
 MoonReply moonQuit(const std::wstring &peer,int expectedAppId) {
@@ -423,26 +428,26 @@ MoonReply moonQuit(const std::wstring &peer,int expectedAppId) {
         c.auth();
         const auto original = c.current();
         if(expectedAppId>0 && original!=0 && original!=expectedAppId){
-            auto r=ok(L"原串流应用已结束，保留主机上运行的其他应用");
+            auto r=ok(tr(L"原串流应用已结束，保留主机上运行的其他应用",L"Original app ended; other host apps remain running"));
             r.currentGame=original;return r;
         }
         if (original != 0) {
             auto ack = c.xml("cancel", "", true, 5);
-            require(ack.fields["cancel"] == "1", L"主机拒绝退出当前应用");
+            require(ack.fields["cancel"] == "1", tr(L"主机拒绝退出当前应用",L"Host refused to quit the current app"));
             // Foundation acknowledges before its encoder and process terminate. Do not resend cancel.
             const auto deadline = GetTickCount64() + 5000;
             for (;;) {
                 auto now = GetTickCount64();
-                require(now < deadline, L"主机已接受退出请求，等待应用结束超时");
+                require(now < deadline, tr(L"主机已接受退出请求，等待应用结束超时",L"Host accepted quit request but the app did not exit in time"));
                 c.auth(static_cast<int>(std::min<ULONGLONG>(2, (deadline - now + 999) / 1000)));
                 const auto active = c.current();
                 if (!active)
                     break;
-                require(active == original, L"主机正在运行另一应用，保留现有会话");
+                require(active == original, tr(L"主机正在运行另一应用，保留现有会话",L"Another app is running. Existing session retained."));
                 Sleep(120);
             }
         }
-        auto r = ok(L"远端应用已退出");
+        auto r = ok(tr(L"远端应用已退出",L"Remote app exited"));
         r.currentGame = 0;
         return r;
     });
@@ -457,11 +462,11 @@ MoonReply moonDisplays(const std::wstring &peer) {
             try {
                 parse(raw);
             } catch (const Issue &e) {
-                if (e.message == L"Sunshine 返回状态 404")
-                    throw Issue(L"此主机未提供物理显示器列表，可选择跟随主机");
+                if (e.message == L"Sunshine 返回状态 404" || e.message == L"Sunshine returned status 404")
+                    throw Issue(tr(L"此主机未提供物理显示器列表，可选择跟随主机",L"Host provides no physical display list. Select Follow host."));
                 throw;
             }
-            throw Issue(L"主机显示器列表格式无效");
+            throw Issue(tr(L"主机显示器列表格式无效",L"Invalid host display list"));
         }
         struct Ro {
             HRESULT hr = RoInitialize(RO_INIT_MULTITHREADED);
@@ -470,10 +475,10 @@ MoonReply moonDisplays(const std::wstring &peer) {
                     RoUninitialize();
             }
         } apartment;
-        require(SUCCEEDED(apartment.hr) || apartment.hr == RPC_E_CHANGED_MODE, L"Windows JSON 服务不可用");
+        require(SUCCEEDED(apartment.hr) || apartment.hr == RPC_E_CHANGED_MODE, tr(L"Windows JSON 服务不可用",L"Windows JSON services unavailable"));
         auto obj = JsonObject::Parse(utftow(raw));
-        require(obj.GetNamedNumber(L"status_code", 0) == 200, L"主机未提供显示器列表");
-        auto r = ok(L"已读取主机显示器");
+        require(obj.GetNamedNumber(L"status_code", 0) == 200, tr(L"主机未提供显示器列表",L"Host does not provide a display list"));
+        auto r = ok(tr(L"已读取主机显示器",L"Host displays loaded"));
         for (auto it : obj.GetNamedArray(L"displays")) {
             auto d = it.GetObject();
             auto n = d.GetNamedString(L"display_name", L"");
@@ -493,7 +498,7 @@ MoonReply moonLaunch(const HostPrf &p, int width, int height, int fps, uint32_t 
     return safely([&] {
         using namespace moon;
         auto msg = moonValidate(p);
-        require(msg.empty(), L"主机串流配置无效");
+        require(msg.empty(), tr(L"主机串流配置无效",L"Invalid host streaming configuration"));
         Client c(moonPeer(p.host, p.port));
         c.auth();
         int id = p.ml.appId;
@@ -501,13 +506,13 @@ MoonReply moonLaunch(const HostPrf &p, int width, int height, int fps, uint32_t 
             auto r = catalog(c, false);
             for (size_t i = 0; i < r.apps.size(); ++i)
                 if (r.apps[i] == p.ml.app) {
-                    require(!id, L"应用名称重复，请重新选择应用");
+                    require(!id, tr(L"应用名称重复，请重新选择应用",L"Duplicate app name. Choose the app again."));
                     id = r.appIds[i];
                 }
         }
-        require(id > 0, L"未找到指定的主机应用");
+        require(id > 0, tr(L"未找到指定的主机应用",L"Requested host app not found"));
         auto running = c.current();
-        require(running == 0 || running == id, L"另一应用正在运行，请先结束该会话");
+        require(running == 0 || running == id, tr(L"另一应用正在运行，请先结束该会话",L"Another app is running. End that session first."));
         auto &m = p.ml;
         auto get = [&](const wchar_t *key, Bytes fallback) {
             auto i = m.advanced.find(key);
@@ -548,7 +553,7 @@ MoonReply moonLaunch(const HostPrf &p, int width, int height, int fps, uint32_t 
                  "&clientHdrCapVersion=0&clientHdrCapSupportedFlagsInUint32=0&clientHdrCapMetaDataId=NV_STATIC_"
                  "METADATA_TYPE_1&clientHdrCapDisplayData=0x0x0x0x0x0x0x0";
         if (m.physicalMode) {
-            require(c.info["FoundationPhysicalScreenModes"] == "1", L"此主机未提供物理显示模式扩展");
+            require(c.info["FoundationPhysicalScreenModes"] == "1", tr(L"此主机未提供物理显示模式扩展",L"Host does not support the physical display mode extension"));
             q += m.physicalMode == 1 ? "&physicalScreenMode=off" : "&physicalScreenMode=artwork";
         } else {
             int mode = num(L"screencombinationmode", -1, -1, 4);
@@ -564,12 +569,12 @@ MoonReply moonLaunch(const HostPrf &p, int width, int height, int fps, uint32_t 
                  "&minBrightness=" + encode(get(L"hdrminbrightness", "0.001")) +
                  "&maxAverageBrightness=" + encode(get(L"hdrmaxaveragebrightness", "400"));
         require(extra.find_first_of("\r\n #") == Bytes::npos && (extra.empty() || extra.front() == '&'),
-                L"串流协商参数无效");
+                tr(L"串流协商参数无效",L"Invalid stream negotiation parameters"));
         auto response = c.xml(running ? "resume" : "launch", q + extra, true, 120);
         next.rtspSessionUrl = response.fields["sessionUrl0"];
-        require(!next.rtspSessionUrl.empty(), L"主机缺少串流会话地址");
+        require(!next.rtspSessionUrl.empty(), tr(L"主机缺少串流会话地址",L"Host returned no stream session address"));
         out = std::move(next);
-        return ok(running ? L"已恢复串流会话" : L"主机已启动串流会话");
+        return ok(running ? tr(L"已恢复串流会话",L"Stream session resumed") : tr(L"主机已启动串流会话",L"Host started a stream session"));
     });
 }
 namespace {
@@ -616,13 +621,13 @@ WireReply extensionRequest(const Client &c, const Bytes &path, bool post, const 
     req += "\r\n";
     auto put = [&](const Bytes &s) {
         for (size_t i = 0; i < s.size();) {
-            require(std::time(nullptr) <= deadline, L"主机扩展发送超时");
+            require(std::time(nullptr) <= deadline, tr(L"主机扩展发送超时",L"Host extension send timed out"));
             int n = BIO_write(wire.get(), s.data() + i, int(std::min<size_t>(s.size() - i, 65536)));
             if (n > 0) {
                 i += n;
                 continue;
             }
-            require(BIO_should_retry(wire.get()) && BIO_wait(wire.get(), deadline, 20) > 0, L"主机扩展写入失败");
+            require(BIO_should_retry(wire.get()) && BIO_wait(wire.get(), deadline, 20) > 0, tr(L"主机扩展写入失败",L"Host extension write failed"));
         }
     };
     put(req);
@@ -630,13 +635,13 @@ WireReply extensionRequest(const Client &c, const Bytes &path, bool post, const 
         put(payload);
     auto read = [&](char *dest, int cap) {
         for (;;) {
-            require(std::time(nullptr) <= deadline, L"主机扩展读取超时");
+            require(std::time(nullptr) <= deadline, tr(L"主机扩展读取超时",L"Host extension read timed out"));
             int n = BIO_read(wire.get(), dest, cap);
             if (n > 0)
                 return n;
             if (!BIO_should_retry(wire.get()))
                 return 0;
-            require(BIO_wait(wire.get(), deadline, 20) > 0, L"主机扩展读取超时");
+            require(BIO_wait(wire.get(), deadline, 20) > 0, tr(L"主机扩展读取超时",L"Host extension read timed out"));
         }
     };
     Bytes header;
@@ -647,28 +652,28 @@ WireReply extensionRequest(const Client &c, const Bytes &path, bool post, const 
     size_t mlen = 0, prev = 0, num = 0;
     while (off == -2) {
         int n = read(buf.data(), int(buf.size()));
-        require(n > 0, L"主机扩展响应缺少状态行");
+        require(n > 0, tr(L"主机扩展响应缺少状态行",L"Host extension response lacks a status line"));
         header.append(buf.data(), n);
         num = fields.size();
         off = phr_parse_response(header.data(), header.size(), &ver, &status, &msg, &mlen, fields.data(), &num, prev);
         prev = header.size();
-        require(off != -1 && (off != -2 || header.size() < 32768) && (off < 0 || off < 32768), L"主机扩展 HTTP 头无效");
+        require(off != -1 && (off != -2 || header.size() < 32768) && (off < 0 || off < 32768), tr(L"主机扩展 HTTP 头无效",L"Invalid host extension HTTP header"));
     }
-    require(off >= 0, L"主机扩展响应无效");
-    if(shareCapability && (status==404 || status==501))throw Issue(L"此主机没有 Foundation 共享文件接口");
-    if(shareCapability && (status==401 || status==403))throw Issue(L"主机拒绝访问共享文件，请检查配对与主机端授权");
+    require(off >= 0, tr(L"主机扩展响应无效",L"Invalid host extension response"));
+    if(shareCapability && (status==404 || status==501))throw Issue(tr(L"此主机没有 Foundation 共享文件接口",L"Host lacks Foundation file sharing support"));
+    if(shareCapability && (status==401 || status==403))throw Issue(tr(L"主机拒绝访问共享文件，请检查配对与主机端授权",L"Host denied file sharing access. Check pairing and host permissions."));
     if (status < 200 || status >= 300)
-        throw Issue(L"主机扩展 HTTP " + std::to_wstring(status));
+        throw Issue(tr(L"主机扩展 HTTP ",L"Host extension HTTP ") + std::to_wstring(status));
     WireReply out;
     out.status = status;
     for (size_t i = 0; i < num; i++) {
         auto &f = fields[i];
-        require(f.name != nullptr, L"主机扩展响应头无效");
+        require(f.name != nullptr, tr(L"主机扩展响应头无效",L"Invalid host extension response header"));
         Bytes key(f.name, f.name_len), val(f.value, f.value_len);
         for (auto &b : key)
             b = char(tolower((unsigned char)b));
         if (key == "content-length" || key == "transfer-encoding" || key == "content-type") {
-            require(out.headers.emplace(key, val).second, L"主机返回重复长度或类型");
+            require(out.headers.emplace(key, val).second, tr(L"主机返回重复长度或类型",L"Host returned duplicate length or content type"));
         }
     }
     if (status == 204 || status == 205)
@@ -679,24 +684,24 @@ WireReply extensionRequest(const Client &c, const Bytes &path, bool post, const 
         auto &x = clen->second;
         auto r = std::from_chars(x.data(), x.data() + x.size(), length);
         require(r.ec == std::errc() && r.ptr == x.data() + x.size() && length <= limit && te == out.headers.end(),
-                L"主机扩展响应长度超限");
+                tr(L"主机扩展响应长度超限",L"Host extension response length exceeds limit"));
     }
     if (te != out.headers.end())
-        require(_stricmp(te->second.c_str(), "chunked") == 0, L"不支持的传输编码");
+        require(_stricmp(te->second.c_str(), "chunked") == 0, tr(L"不支持的传输编码",L"Unsupported transfer encoding"));
     phr_chunked_decoder decoder{};
     decoder.consume_trailer = 1;
     auto piece = [&](char *bytes, size_t n) {
         bool done = false;
         if (te != out.headers.end()) {
             auto r = phr_decode_chunked(&decoder, bytes, &n);
-            require(r != -1, L"主机分块编码无效");
+            require(r != -1, tr(L"主机分块编码无效",L"Invalid host chunk encoding"));
             done = r >= 0;
         }
         if (clen != out.headers.end()) {
             n = std::min(n, length - out.body.size());
             done = n + out.body.size() == length;
         }
-        require(n <= limit - out.body.size(), L"主机扩展响应过大");
+        require(n <= limit - out.body.size(), tr(L"主机扩展响应过大",L"Host extension response too large"));
         out.body.append(bytes, n);
         return done;
     };
@@ -705,7 +710,7 @@ WireReply extensionRequest(const Client &c, const Bytes &path, bool post, const 
     for (;;) {
         int n = read(buf.data(), int(buf.size()));
         if (n == 0) {
-            require(clen == out.headers.end() && te == out.headers.end(), L"主机扩展响应提前中断");
+            require(clen == out.headers.end() && te == out.headers.end(), tr(L"主机扩展响应提前中断",L"Host extension response ended early"));
             break;
         }
         if (piece(buf.data(), n))
@@ -719,12 +724,12 @@ MoonReply moonAbr(const std::wstring &peer, const std::string &path, const std::
     return safely([&] {
         auto p = path.empty() || path.front() == '/' ? path : "/" + path;
         bool get = p == "/api/abr/capabilities";
-        require(get || p == "/api/abr" || p == "/api/abr/feedback", L"无效 ABR 接口");
-        require(json.size() <= 16384 && (get ? json.empty() : !json.empty()), L"无效 ABR 数据");
+        require(get || p == "/api/abr" || p == "/api/abr/feedback", tr(L"无效 ABR 接口",L"Invalid ABR endpoint"));
+        require(json.size() <= 16384 && (get ? json.empty() : !json.empty()), tr(L"无效 ABR 数据",L"Invalid ABR data"));
         auto c = extensionPeer(peer);
         auto r = extensionRequest(*c, p, !get, json, {{"Content-Type", "application/json"}}, 65536, 2);
         response = std::move(r.body);
-        return ok(L"ABR 已响应");
+        return ok(tr(L"ABR 已响应",L"ABR response received"));
     });
 }
 bool moonClipboardBlobUpload(const std::wstring &peer, const std::string &mime, const std::string &bytes,
@@ -733,7 +738,7 @@ bool moonClipboardBlobUpload(const std::wstring &peer, const std::string &mime, 
     auto r = safely([&] {
         require((mime == "image/png" || mime == "text/plain" || mime == "application/x-moonlight-file-offer+json") &&
                     !bytes.empty() && bytes.size() <= 16 * 1024 * 1024,
-                L"剪贴板类型或大小不支持");
+                tr(L"剪贴板类型或大小不支持",L"Unsupported clipboard type or size"));
         auto c = extensionPeer(peer);
         auto out =
             extensionRequest(*c, "/api/v1/clipboard/blob", true, bytes,
@@ -747,7 +752,7 @@ bool moonClipboardBlobUpload(const std::wstring &peer, const std::string &mime, 
         } ro;
         auto j = winrt::Windows::Data::Json::JsonObject::Parse(utftow(out.body));
         id = wtoutf(std::wstring(j.GetNamedString(L"id", L"")));
-        require(token(id, 1, 128), L"无效剪贴板数据标识");
+        require(token(id, 1, 128), tr(L"无效剪贴板数据标识",L"Invalid clipboard data ID"));
         return ok(L"");
     });
     if (!r.ok)
@@ -759,10 +764,10 @@ bool moonClipboardBlobFetch(const std::wstring &peer, const std::string &id, siz
                             std::wstring &error) {
     bytes.clear();
     auto r = safely([&] {
-        require(token(id, 1, 128) && size > 0 && size <= 16 * 1024 * 1024, L"无效剪贴板数据引用");
+        require(token(id, 1, 128) && size > 0 && size <= 16 * 1024 * 1024, tr(L"无效剪贴板数据引用",L"Invalid clipboard data reference"));
         auto c = extensionPeer(peer);
         auto out = extensionRequest(*c, "/api/v1/clipboard/blob/" + id, false, "", {}, size, 30);
-        require(out.body.size() == size, L"剪贴板数据长度与声明不符");
+        require(out.body.size() == size, tr(L"剪贴板数据长度与声明不符",L"Clipboard data length does not match its declaration"));
         bytes = std::move(out.body);
         return ok(L"");
     });
@@ -772,12 +777,12 @@ bool moonClipboardBlobFetch(const std::wstring &peer, const std::string &id, siz
 bool moonClipboardFileChunk(const std::wstring &peer, const std::string &ticket, const std::string &bytes,
                             const std::string &status, std::wstring &error) {
     auto r = safely([&] {
-        require(token(ticket, 32, 32, true) && bytes.size() <= 4 * 1024 * 1024, L"文件传输票据或大小无效");
+        require(token(ticket, 32, 32, true) && bytes.size() <= 4 * 1024 * 1024, tr(L"文件传输票据或大小无效",L"Invalid file transfer ticket or size"));
         Map h{{"Content-Type", "application/octet-stream"}};
         if (!status.empty()) {
             require(bytes.empty() &&
                         (status == "not_found" || status == "gone" || status == "changed" || status == "range"),
-                    L"无效分块传输状态");
+                    tr(L"无效分块传输状态",L"Invalid chunk transfer state"));
             h["X-File-Transfer-Error"] = status;
         }
         auto c = extensionPeer(peer);
@@ -793,13 +798,13 @@ UsbChannel usbChannel(const std::wstring& peer) {
     auto c=extensionPeer(peer);
     auto r=extensionRequest(*c,"/api/v1/usb-forwarding",false,"",{},4096,5);
     auto j=winrt::Windows::Data::Json::JsonObject::Parse(utftow(r.body));
-    require(j.GetNamedNumber(L"version",-1)==1,L"主机的 USB 转发协议版本不受支持");
+    require(j.GetNamedNumber(L"version",-1)==1,tr(L"主机的 USB 转发协议版本不受支持",L"Unsupported host USB forwarding protocol version"));
     require(j.GetNamedBoolean(L"enabled",false) && j.GetNamedBoolean(L"available",false),
-            L"主机未启用 USB 转发或接收服务不可用");
+            tr(L"主机未启用 USB 转发或接收服务不可用",L"USB forwarding is disabled on the host or its receiver is unavailable"));
     double port=j.GetNamedNumber(L"port",0);
     auto tok=wtoutf(std::wstring(j.GetNamedString(L"token",L"")));
     require(port>=1 && port<=65535 && std::floor(port)==port && tok.size()==64 &&
-            tok.find_first_not_of("0123456789abcdefABCDEF")==Bytes::npos,L"主机的 USB 转发凭据无效");
+            tok.find_first_not_of("0123456789abcdefABCDEF")==Bytes::npos,tr(L"主机的 USB 转发凭据无效",L"Invalid host USB forwarding credentials"));
     return {c,dial(c->ep,static_cast<int>(port),*c->id,c->pin.get(),5),std::move(tok)};
 }
 FileChannel fileChannel(const std::wstring &peer) {
@@ -807,9 +812,9 @@ FileChannel fileChannel(const std::wstring &peer) {
     auto cap = extensionRequest(*c, "/api/v1/file-mapping/capability?client_uuid=" + encode(c->id->uid), false, "", {},
                                 65536, 5, true);
     auto j = winrt::Windows::Data::Json::JsonObject::Parse(utftow(cap.body));
-    require(j.GetNamedBoolean(L"enabled", false) && j.GetNamedBoolean(L"listening", false),L"主机未启用文件映射");
-    require(j.GetNamedString(L"error", L"")!=L"file mapping session token rate limited",L"主机限制重复打开共享，请稍后重试");
-    require(j.GetNamedBoolean(L"ok",false),L"主机拒绝建立共享会话，请检查配对与主机端权限");
+    require(j.GetNamedBoolean(L"enabled", false) && j.GetNamedBoolean(L"listening", false),tr(L"主机未启用文件映射",L"File sharing is disabled on the host"));
+    require(j.GetNamedString(L"error", L"")!=L"file mapping session token rate limited",tr(L"主机限制重复打开共享，请稍后重试",L"Host limits repeated share opens. Try again shortly."));
+    require(j.GetNamedBoolean(L"ok",false),tr(L"主机拒绝建立共享会话，请检查配对与主机端权限",L"Host refused the file sharing session. Check pairing and permissions."));
     int port = int(j.GetNamedNumber(L"port", 0));
     auto target = wtoutf(std::wstring(j.GetNamedString(L"session_endpoint", L"/api/v1/file-mapping/session")));
     auto full = j.GetNamedString(L"session_url", L"");
@@ -818,11 +823,11 @@ FileChannel fileChannel(const std::wstring &peer) {
         winrt::Windows::Foundation::Uri uri(full);
         require(uri.SchemeName() == L"wss" && uri.UserName().empty() && uri.Password().empty() &&
                     uri.Fragment().empty(),
-                L"主机返回了无效的安全会话地址");
+                tr(L"主机返回了无效的安全会话地址",L"Host returned an invalid secure session address"));
         auto h = wtoutf(std::wstring(uri.Host()));
         if (h.size() >= 2 && h.front() == '[' && h.back() == ']')
             h = h.substr(1, h.size() - 2);
-        require(_stricmp(h.c_str(), c->ep.host.c_str()) == 0, L"文件映射拒绝连接另一台主机");
+        require(_stricmp(h.c_str(), c->ep.host.c_str()) == 0, tr(L"文件映射拒绝连接另一台主机",L"File sharing refused to connect to a different host"));
         port = uri.Port();
         if (port < 0)
             port = 443;
@@ -835,17 +840,17 @@ FileChannel fileChannel(const std::wstring &peer) {
         target = "/" + target;
     require(target == "/api/v1/file-mapping/session" && port > 0 && port <= 65535 && query.size() <= 2048 &&
                 query.find_first_of("\r\n #") == Bytes::npos,
-            L"无效文件映射服务地址");
+            tr(L"无效文件映射服务地址",L"Invalid file sharing service address"));
     auto tok = wtoutf(std::wstring(j.GetNamedString(L"session_token", L"")));
     if (query.empty() && !tok.empty())
         query = "?token=" + encode(tok);
     if (!query.empty())
         require(query.rfind("?token=", 0) == 0 && query.find('&') == Bytes::npos && query.size() <= 2048,
-                L"文件映射凭证参数无效");
+                tr(L"文件映射凭证参数无效",L"Invalid file sharing credential parameters"));
     auto cid = wtoutf(std::wstring(j.GetNamedString(L"client_uuid", L"")));
     if (cid.empty())
         cid = c->id->uid;
-    require(!cid.empty() && cid.size() <= 128, L"文件映射客户端无效");
+    require(!cid.empty() && cid.size() <= 128, tr(L"文件映射客户端无效",L"Invalid file sharing client"));
     auto h = c->ep.host.find(':') == Bytes::npos ? c->ep.host : "[" + c->ep.host + "]";
     return {c, dial(c->ep, port, *c->id, c->pin.get(), 5), h + ":" + std::to_string(port), target + query, cid};
 }

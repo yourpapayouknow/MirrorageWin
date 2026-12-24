@@ -1,4 +1,5 @@
 #include "head.h"
+#include "mrg_locale.h"
 #include "moon_backend.h"
 
 
@@ -305,21 +306,21 @@ std::wstring vldlive(const HostPrf& prf) {
         if (!r.display.empty()) {
             const auto x = r.display.find_first_of(L"xX");
             if (x == std::wstring::npos || !uintval(r.display.substr(0, x), true) ||
-                !uintval(r.display.substr(x + 1), true)) return L"RDP分辨率应为宽x高，例如1920x1080";
+                !uintval(r.display.substr(x + 1), true)) return tr(L"RDP分辨率应为宽x高，例如1920x1080",L"Use width×height for RDP resolution, e.g. 1920x1080");
             const auto w = std::stoull(r.display.substr(0, x));
             const auto h = std::stoull(r.display.substr(x + 1));
-            if (w < 200 || w > 8192 || h < 200 || h > 8192) return L"RDP分辨率宽高须在200至8192之间";
+            if (w < 200 || w > 8192 || h < 200 || h > 8192) return tr(L"RDP分辨率宽高须在200至8192之间",L"RDP width and height must be 200–8192");
         }
         if (!r.pin.empty()) {
             std::wstring hex = r.pin;
             hex.erase(std::remove(hex.begin(), hex.end(), L':'), hex.end());
             if (hex.size() != 64 || hex.find_first_not_of(L"0123456789ABCDEFabcdef") != std::wstring::npos)
-                return L"RDP证书指纹须为64位SHA-256十六进制";
+                return tr(L"RDP证书指纹须为64位SHA-256十六进制",L"RDP certificate fingerprint must be 64 SHA-256 hex digits");
         }
         return {};
     }
-    if (prf.dispsrc == DISP_ID && !uintval(prf.dispid, false)) return L"请输入有效的显示器ID";
-    if (prf.dispsrc == DISP_VIRT && prf.nomedia) return L"标准画面不支持虚拟屏，请改用现有显示器";
+    if (prf.dispsrc == DISP_ID && !uintval(prf.dispid, false)) return tr(L"请输入有效的显示器ID",L"Enter a valid display ID");
+    if (prf.dispsrc == DISP_VIRT && prf.nomedia) return tr(L"标准画面不支持虚拟屏，请改用现有显示器",L"Standard quality does not support virtual displays. Select an existing display.");
     return {};
 }
 
@@ -481,7 +482,7 @@ bool prbsync(const std::wstring& exe, const std::wstring& args, std::wstring& ou
     HANDLE hread = nullptr;
     HANDLE hin = nullptr;
     if (!spwnpip(exe, args, false, hproc, hread, hin, rdp)) {
-        out = L"无法启动后端执行程序";
+        out = tr(L"无法启动后端执行程序",L"Cannot launch backend executable");
         return false;
     }
     std::string raw;

@@ -128,16 +128,16 @@ int videoSetup(int fmt,int w,int h,int,void* ctx,int){
     const bool stretch=opt(s.p.ml,L"ignoreaspectratio",1)!=0;
     s.soft.setPresentation(stretch,s.p.ml.vsync);
     if(s.p.ml.codec==4){
-        if(fmt!=VIDEO_FORMAT_PYROWAVE){s.fail(L"服务端没有协商 PyroWave。请选择标准编码。");return -1;}
+        if(fmt!=VIDEO_FORMAT_PYROWAVE){s.fail(tr(L"服务端没有协商 PyroWave。请选择标准编码。",L"The host did not negotiate PyroWave. Select a standard codec."));return -1;}
         s.pyro=std::make_unique<MoonPyroVideo>();s.pyro->setPresentation(stretch,s.p.ml.vsync);if(!s.pyro->open(s.wnd,w,h)){s.fail(s.pyro->error());return -1;}
         if(opt(s.p.ml,L"videoenhancement",0)) std::fprintf(stderr,"MRG_SUNSHINE_VSR status=fallback reason=vulkan-renderer\n");
         s.isPyro.store(true);return 0;
     }
     s.bridgeReady = s.p.ml.decoder!=2 && s.bridge.load() && (s.bridge.gsopen || (fmt&(VIDEO_FORMAT_MASK_H264|VIDEO_FORMAT_MASK_H265)));
-    if(!(MoonSoftVideo::availableCodec(fmt))){s.fail(L"主机返回的编码未安装对应解码器，协商格式："+std::to_wstring(fmt));return -1;}
+    if(!(MoonSoftVideo::availableCodec(fmt))){s.fail(tr(L"主机返回的编码未安装对应解码器，协商格式：",L"The negotiated codec has no installed decoder. Format: ")+std::to_wstring(fmt));return -1;}
     int actual=(fmt&VIDEO_FORMAT_MASK_AV1)?3:((fmt&VIDEO_FORMAT_MASK_H265)?2:1);
-    if(s.p.ml.codec>=1&&s.p.ml.codec<=3&&s.p.ml.codec!=actual){s.fail(L"主机没有协商请求的编码；请选择自动、或切换主机编码器。");return -1;}
-    if(s.p.ml.hdr&&!(fmt&VIDEO_FORMAT_MASK_10BIT)){s.fail(L"主机没有协商 10 位视频，无法按 HDR 串流。");return -1;}
+    if(s.p.ml.codec>=1&&s.p.ml.codec<=3&&s.p.ml.codec!=actual){s.fail(tr(L"主机没有协商请求的编码；请选择自动、或切换主机编码器。",L"The host did not negotiate the requested codec. Select Auto or change the host encoder."));return -1;}
+    if(s.p.ml.hdr&&!(fmt&VIDEO_FORMAT_MASK_10BIT)){s.fail(tr(L"主机没有协商 10 位视频，无法按 HDR 串流。",L"The host did not negotiate 10-bit video for HDR streaming."));return -1;}
     std::fprintf(stderr,"MRG_SUNSHINE_VIDEO format=0x%x width=%d height=%d\n",fmt,w,h);
     if(s.bridgeReady){
         if(s.adapters.empty()) enumerateAdapters(s);
@@ -149,7 +149,7 @@ int videoSetup(int fmt,int w,int h,int,void* ctx,int){
         }
     }
     if(!s.bridgeReady||s.adapters.empty()){
-        if(s.p.ml.decoder==1 || s.p.ml.hdr || !s.soft.open(s.wnd,fmt,w,h)){s.fail(L"没有可用的原生视频解码器："+s.soft.error());return -1;}
+        if(s.p.ml.decoder==1 || s.p.ml.hdr || !s.soft.open(s.wnd,fmt,w,h)){s.fail(tr(L"没有可用的原生视频解码器：",L"No native video decoder available: ")+s.soft.error());return -1;}
         s.software=true;
         if(opt(s.p.ml,L"videoenhancement",0)) std::fprintf(stderr,"MRG_SUNSHINE_VSR status=fallback reason=software-decoder\n");
     }
@@ -208,7 +208,7 @@ int submitInner(Session& s,PDECODE_UNIT du){
             }
             int hdr=du->hdrActive&&s.p.ml.hdr?opt(s.p.ml,L"hdrmode",1):0;
             if(hdr!=s.appliedHdr){
-                if((hdr||s.appliedHdr>0)&&(!s.bridge.hdr||s.bridge.hdr(s.bridge.renderer,hdr)<0)){s.fail(L"目标显示器无法呈现请求的 HDR 格式。");return DR_OK;}
+                if((hdr||s.appliedHdr>0)&&(!s.bridge.hdr||s.bridge.hdr(s.bridge.renderer,hdr)<0)){s.fail(tr(L"目标显示器无法呈现请求的 HDR 格式。",L"The display cannot present the requested HDR format."));return DR_OK;}
                 if(hdr==1&&s.bridge.meta){SS_HDR_METADATA data{};if(LiGetHdrMetadata(&data)){
                     DXGI_HDR_METADATA_HDR10 m{};
                     const auto pair=[](UINT16(&out)[2],const auto& in){out[0]=in.x;out[1]=in.y;};
@@ -229,14 +229,14 @@ int submitInner(Session& s,PDECODE_UNIT du){
             s.bridge.close();++s.adapter;
         }
         if(s.p.ml.decoder==1||s.p.ml.hdr||!s.soft.open(s.wnd,s.format,s.width,s.height)){
-            s.fail(L"显卡未能解码当前格式："+s.soft.error());return DR_OK;
+            s.fail(tr(L"显卡未能解码当前格式：",L"The GPU could not decode the current format: ")+s.soft.error());return DR_OK;
         }
         s.software=true;
         if(opt(s.p.ml,L"videoenhancement",0)) std::fprintf(stderr,"MRG_SUNSHINE_VSR status=fallback reason=software-decoder\n");
     }
     uint64_t frames=0, decoded=0;
     if(!s.soft.submit(s.au.data(),s.au.size(),du->rtpTimestamp,key,decoded,frames)){
-        if(key)s.fail(L"原生视频解码失败："+s.soft.error());
+        if(key)s.fail(tr(L"原生视频解码失败：",L"Native video decoding failed: ")+s.soft.error());
         return DR_NEED_IDR;
     }
     ndecoded+=decoded;nshown+=frames;return DR_OK;
@@ -250,12 +250,12 @@ int submit(PDECODE_UNIT du){
             s->renderSamples.fetch_add(1,std::memory_order_relaxed);
         }
         return result;
-    }catch(...){s->fail(L"串流视频缓冲区分配失败");return DR_OK;}
+    }catch(...){s->fail(tr(L"串流视频缓冲区分配失败",L"Unable to allocate streaming video buffers"));return DR_OK;}
 }
 void terminated(int code){
     std::lock_guard<std::mutex> lock(activeMu);
     if(!active)return;
-    if(code&&!active->cancelled()) active->fail(L"主机中断了串流，错误码 "+std::to_wstring(code)); else active->request();
+    if(code&&!active->cancelled()) active->fail(tr(L"主机中断了串流，错误码 ",L"The host interrupted the stream. Error ")+std::to_wstring(code)); else active->request();
 }
 void stageFailed(int stage,int code){if(active){active->failedStage=stage;active->failedCode=code;}}
 void diagnostic(const char* format,...){
@@ -430,8 +430,8 @@ void network(Session& s){
     const int baseWidth=cfg.width,baseHeight=cfg.height;
     if(opt(m,L"streamresolutionscale",0)){int pct=std::clamp(opt(m,L"streamresolutionscaleratio",100),20,100);cfg.width=std::max(128,cfg.width*pct/200*2);cfg.height=std::max(128,cfg.height*pct/200*2);}
     const int formats=videoMask(s,cfg.width,cfg.height);
-    if(!formats&&m.codec==4){s.fail(L"PyroWave 实验模式需要可选编解码模块及 Vulkan 显卡；当前支持 SDR、4:2:0。");return;}
-    if(!formats){s.fail(m.hdr?L"HDR 需要匹配的 10 位硬件解码和 HDR 显示器。":L"当前解码方式不支持所选编码或尺寸。请改用自动。");return;}
+    if(!formats&&m.codec==4){s.fail(tr(L"PyroWave 实验模式需要可选编解码模块及 Vulkan 显卡；当前支持 SDR、4:2:0。",L"Experimental PyroWave mode requires the optional codec module and a Vulkan GPU; SDR 4:2:0 only."));return;}
+    if(!formats){s.fail(m.hdr?tr(L"HDR 需要匹配的 10 位硬件解码和 HDR 显示器。",L"HDR requires compatible 10-bit hardware decoding and an HDR display."):tr(L"当前解码方式不支持所选编码或尺寸。请改用自动。",L"The selected decoder cannot handle this codec or resolution. Select Auto."));return;}
     s.pacing=opt(m,L"framepacing",0)!=0;s.fps=cfg.fps;
     int packet=opt(m,L"packetsize",0);cfg.packetSize=packet?std::clamp(packet,256,65504)/16*16:1392;
     // common-c caps AUTO for a remote host, overwriting an explicitly selected MTU.
@@ -454,7 +454,7 @@ void network(Session& s){
                 <<"&maxBrightness="<<d.MaxLuminance<<"&minBrightness="<<d.MinLuminance
                 <<"&maxAverageBrightness="<<d.MaxFullFrameLuminance;
             query+=nits.str();
-        }else moonDiagNotice(L"本机屏幕未报告有效 HDR 亮度；本次使用主机亮度。");
+        }else moonDiagNotice(tr(L"本机屏幕未报告有效 HDR 亮度；本次使用主机亮度。",L"The display did not report valid HDR luminance. Using host luminance."));
     }
     auto launched=moonLaunch(s.p,baseWidth,baseHeight,cfg.fps,SURROUNDAUDIOINFO_FROM_AUDIO_CONFIGURATION(cfg.audioConfiguration),gamepads,query,response);
     if(!launched.ok){s.fail(launched.message);return;}
@@ -471,11 +471,11 @@ void network(Session& s){
     cl.cursorUpdate=moonCursorUpdate;
     s.connecting=true;int rc=LiStartConnection(&si,&cfg,&cl,&dr,&ar,&s,0,&s,0);s.connecting=false;
     SecureZeroMemory(cfg.remoteInputAesKey,sizeof(cfg.remoteInputAesKey));SecureZeroMemory(response.remoteInputAesKey.data(),16);
-    if(rc){if(!s.cancelled()){auto stage=s.failedStage.load();std::string a=stage>=0?LiGetStageName(stage):"session";s.fail(L"原生串流连接失败："+std::wstring(a.begin(),a.end())+L" ("+std::to_wstring(rc)+L")");}return;}
+    if(rc){if(!s.cancelled()){auto stage=s.failedStage.load();std::string a=stage>=0?LiGetStageName(stage):"session";s.fail(tr(L"原生串流连接失败：",L"Native streaming connection failed: ")+std::wstring(a.begin(),a.end())+L" ("+std::to_wstring(rc)+L")");}return;}
     s.abr.start(moonPeer(s.p.host,s.p.port),cfg.bitrate,opt(m,L"sunshineabr",0)!=0);
     s.connected=true;
     if(cfg.enableMic&&!moonStartMicrophone(m)){
-        s.micFallback=true;moonDiagNotice(L"无法建立加密麦克风连接；本次仅播放主机声音。");
+        s.micFallback=true;moonDiagNotice(tr(L"无法建立加密麦克风连接；本次仅播放主机声音。",L"Encrypted microphone connection failed. Host audio only."));
         // The optional microphone must fail closed without breaking ordinary Sunshine playback.
         std::fputs("MRG_SUNSHINE_WARNING Microphone unavailable; continuing with microphone OFF.",stderr);std::fputc(10,stderr);
     }
@@ -483,7 +483,7 @@ void network(Session& s){
     const auto start=GetTickCount64();
     {std::unique_lock<std::mutex> lock(s.wakeMu);while(!s.cancelled()){
         s.wakeCv.wait_for(lock,std::chrono::milliseconds(100));
-        if(!nshown.load()&&GetTickCount64()-start>20000){s.fail(L"主机会话已建立，20 秒内未能显示第一帧。");break;}
+        if(!nshown.load()&&GetTickCount64()-start>20000){s.fail(tr(L"主机会话已建立，20 秒内未能显示第一帧。",L"The host session is established, but no frame appeared within 20 seconds."));break;}
     }}
     // Let the window thread release all forwarded keys before the transport shuts down.
     s.connected=false;
@@ -494,7 +494,7 @@ void network(Session& s){
     bool clean;{std::lock_guard<std::mutex> lock(s.em);clean=s.err.empty();}
     if(clean&&(s.gracefulExit||s.stopping)&&(s.forceQuit||opt(m,L"quitAppAfter",0))){
         auto q=moonQuit(moonPeer(s.p.host,s.p.port),m.appId);
-        if(!q.ok)s.fail(L"串流已关闭，主机应用仍在运行："+q.message);
+        if(!q.ok)s.fail(tr(L"串流已关闭，主机应用仍在运行：",L"Stream closed; the host application is still running: ")+q.message);
         else if(q.currentGame==0)std::fputs("MRG_SUNSHINE_APP_QUIT verified\n",stderr);
     }
 }
@@ -507,24 +507,27 @@ void moonInterruptNative(){
     if(active){active->disconnect();if(active->connecting)LiInterruptConnection();}
 }
 int moonRunNative(const HostPrf& profile,HWND parent,std::atomic<bool>& stopping,std::wstring& error){
-    bool expected=false;if(!occupied.compare_exchange_strong(expected,true)){error=L"已有本地串流会话";return -1;}
+    // Existing isolated stream-test mode: report the actual DLL locale only to the test log.
+    if(GetEnvironmentVariableW(L"MIRRORAGE_TEST_STREAM_REPORT",nullptr,0))
+        std::fputs(localeEnglish()?"MRG_SUNSHINE_UI_LANGUAGE=en\n":"MRG_SUNSHINE_UI_LANGUAGE=zh-CN\n",stderr);
+    bool expected=false;if(!occupied.compare_exchange_strong(expected,true)){error=tr(L"已有本地串流会话",L"A local streaming session is already active");return -1;}
     struct Busy{~Busy(){occupied=false;}} busy;
     ndecoded=0;nshown=0;Session s(profile,stopping);
     s.showStats=profile.ml.stats;s.menu=std::make_unique<MoonSessionMenu>(opt(profile.ml,L"overlaymenuplacement",1),opt(profile.ml,L"fileClipboardSync",0)!=0,opt(profile.ml,L"usbforwarding",0)!=0,opt(profile.ml,L"quitAppAfter",0)!=0);
     moonResetInput();moonConfigureInput(profile.ml);
-    s.wnd=makeWindow(s,parent);if(!s.wnd){error=L"无法创建 Mirrorage 串流窗口";return -1;}
-    if(profile.ml.hdr&&!hdrDisplay(s.wnd)){DestroyWindow(s.wnd);error=L"串流窗口所在显示器没有启用 Windows HDR。";return -1;}
+    s.wnd=makeWindow(s,parent);if(!s.wnd){error=tr(L"无法创建 Mirrorage 串流窗口",L"Unable to create the Mirrorage stream window");return -1;}
+    if(profile.ml.hdr&&!hdrDisplay(s.wnd)){DestroyWindow(s.wnd);error=tr(L"串流窗口所在显示器没有启用 Windows HDR。",L"Windows HDR is disabled on the streaming display.");return -1;}
     {std::lock_guard<std::mutex> lock(activeMu);active=&s;}
     if(opt(profile.ml,L"fileClipboardSync",0))if(auto menu=GetSystemMenu(s.wnd,FALSE)){
-        AppendMenuW(menu,MF_SEPARATOR,0,nullptr);AppendMenuW(menu,MF_STRING,0x1e10,L"发送选定文件…  Ctrl+Alt+Shift+F");
+        AppendMenuW(menu,MF_SEPARATOR,0,nullptr);AppendMenuW(menu,MF_STRING,0x1e10,tr(L"发送选定文件…  Ctrl+Alt+Shift+F",L"Send files…  Ctrl+Alt+Shift+F"));
     }
     if(opt(profile.ml,L"usbforwarding",0))if(auto menu=GetSystemMenu(s.wnd,FALSE))
-        AppendMenuW(menu,MF_STRING,0x1e20,L"本机 USB 转发…  Ctrl+Alt+Shift+U");
+        AppendMenuW(menu,MF_STRING,0x1e20,tr(L"本机 USB 转发…  Ctrl+Alt+Shift+U",L"USB forwarding…  Ctrl+Alt+Shift+U"));
     moonStyleStreamFrame(s.wnd);moonDiagBegin(s.wnd,profile.ml);
     ShowWindow(s.wnd,SW_SHOWNORMAL);UpdateWindow(s.wnd);
     SetTimer(s.wnd,1,16,nullptr);
     if(opt(profile.ml,L"keepawake",1))SetThreadExecutionState(ES_CONTINUOUS|ES_DISPLAY_REQUIRED|ES_SYSTEM_REQUIRED);
-    std::thread transport([&]{try{network(s);}catch(...){s.fail(L"原生串流初始化失败");}
+    std::thread transport([&]{try{network(s);}catch(...){s.fail(tr(L"原生串流初始化失败",L"Native streaming initialization failed"));}
         s.done=true;PostMessageW(s.wnd,refresh,0,0);});
     while(!s.done){
         MsgWaitForMultipleObjectsEx(0,nullptr,100,QS_ALLINPUT,MWMO_INPUTAVAILABLE);

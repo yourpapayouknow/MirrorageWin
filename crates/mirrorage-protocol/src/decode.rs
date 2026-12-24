@@ -20,19 +20,19 @@ const HEXTILE_COLOURED: u8 = 16;
 #[derive(Debug, thiserror::Error)]
 pub enum DecodeError {
     /// 底层 I/O 失败。
-    #[error("I/O 错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("I/O 错误: ", "I/O error: "))]
     Io(#[from] std::io::Error),
     /// 帧缓冲失败。
-    #[error("帧缓冲错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("帧缓冲错误: ", "Framebuffer error: "))]
     Framebuffer(#[from] FramebufferError),
     /// zlib 数据非法。
-    #[error("zlib 错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("zlib 错误: ", "zlib error: "))]
     Zlib(String),
     /// 编码数据非法。
-    #[error("编码数据非法: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("编码数据非法: ", "Invalid encoding data: "))]
     Protocol(String),
     /// 数据超过上限。
-    #[error("消息长度 {length} 超过 {limit} 字节上限")]
+    #[error("{_mrg_l0}{length}{_mrg_l1}{limit}{_mrg_l2}", _mrg_l0 = mirrorage_core::locale::tr("消息长度 ", "Message length "), _mrg_l1 = mirrorage_core::locale::tr(" 超过 ", " exceeds the "), _mrg_l2 = mirrorage_core::locale::tr(" 字节上限", "-byte limit"))]
     TooLarge {
         /// 实际长度。
         length: usize,
@@ -40,7 +40,7 @@ pub enum DecodeError {
         limit: usize,
     },
     /// 尚未实现的编码。
-    #[error("不支持的编码: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("不支持的编码: ", "Unsupported encoding: "))]
     UnsupportedEncoding(Encoding),
 }
 
@@ -79,8 +79,10 @@ impl Decoders {
                 self.zlib.reserve(expected);
                 let data = self.zlib.inflate(&self.payload, expected)?;
                 if data.len() != expected {
-                    return Err(DecodeError::Protocol(format!(
+                    return Err(DecodeError::Protocol(mirrorage_core::loc!(
+                        format,
                         "zlib 解压 {} 字节，期望 {expected}",
+                        "zlib decompressed {} bytes, expected {expected}",
                         data.len()
                     )));
                 }
@@ -122,8 +124,10 @@ impl Decoders {
                 zlib.reserve(expected);
                 let data = zlib.inflate(&self.payload, expected)?;
                 if data.len() != expected {
-                    return Err(DecodeError::Protocol(format!(
+                    return Err(DecodeError::Protocol(mirrorage_core::loc!(
+                        format,
                         "{} 解压 {} 字节，期望 {expected}",
+                        "{} decompressed {} bytes, expected {expected}",
                         encoding.name(),
                         data.len()
                     )));
@@ -289,12 +293,20 @@ impl ZlibStream {
                     self.output.reserve(64 * 1024);
                     continue;
                 }
-                return Err(DecodeError::Zlib("zlib 解压无进展".into()));
+                return Err(DecodeError::Zlib(
+                    mirrorage_core::locale::tr(
+                        "zlib 解压无进展",
+                        "zlib decompression made no progress",
+                    )
+                    .into(),
+                ));
             }
         }
         if consumed != compressed.len() {
-            return Err(DecodeError::Zlib(format!(
+            return Err(DecodeError::Zlib(mirrorage_core::loc!(
+                format,
                 "zlib 输入剩余 {} 字节",
+                "zlib input has {} trailing bytes",
                 compressed.len() - consumed
             )));
         }
@@ -336,8 +348,10 @@ fn decode_zrle(
                 }
             } else if !rle {
                 if palette_size > 16 {
-                    return Err(DecodeError::Protocol(format!(
-                        "ZRLE 调色板 {palette_size} 色超过 16"
+                    return Err(DecodeError::Protocol(mirrorage_core::loc!(
+                        format,
+                        "ZRLE 调色板 {palette_size} 色超过 16",
+                        "ZRLE palette of {palette_size} colors exceeds 16"
                     )));
                 }
                 let bits = if palette_size <= 2 {
@@ -363,8 +377,10 @@ fn decode_zrle(
                         let index = (source[bit / 8] >> (8 - bits - bit % 8)) & mask;
                         let index = usize::from(index);
                         if index >= palette_size {
-                            return Err(DecodeError::Protocol(format!(
-                                "ZRLE 调色板索引 {index} 越界"
+                            return Err(DecodeError::Protocol(mirrorage_core::loc!(
+                                format,
+                                "ZRLE 调色板索引 {index} 越界",
+                                "ZRLE palette index {index} out of bounds"
                             )));
                         }
                         *pixel = palette[index];
@@ -381,8 +397,10 @@ fn decode_zrle(
                         let index_byte = reader.u8()?;
                         let index = usize::from(index_byte & 0x7f);
                         if index >= palette_size {
-                            return Err(DecodeError::Protocol(format!(
-                                "ZRLE 调色板索引 {index} 越界"
+                            return Err(DecodeError::Protocol(mirrorage_core::loc!(
+                                format,
+                                "ZRLE 调色板索引 {index} 越界",
+                                "ZRLE palette index {index} out of bounds"
                             )));
                         }
                         let run = if index_byte & 0x80 != 0 {
@@ -393,7 +411,13 @@ fn decode_zrle(
                         (palette[index], run)
                     };
                     if filled + run > count {
-                        return Err(DecodeError::Protocol("ZRLE 游程超出 tile".into()));
+                        return Err(DecodeError::Protocol(
+                            mirrorage_core::locale::tr(
+                                "ZRLE 游程超出 tile",
+                                "ZRLE run exceeds tile",
+                            )
+                            .into(),
+                        ));
                     }
                     for pixel in tile[filled * 4..(filled + run) * 4]
                         .as_chunks_mut::<4>()
@@ -414,8 +438,10 @@ fn decode_zrle(
     }
 
     if !reader.is_empty() {
-        return Err(DecodeError::Protocol(format!(
+        return Err(DecodeError::Protocol(mirrorage_core::loc!(
+            format,
             "ZRLE 末尾剩余 {} 字节",
+            "ZRLE has {} trailing bytes",
             reader.remaining()
         )));
     }
@@ -429,7 +455,9 @@ fn zrle_run(reader: &mut Reader<'_>, remaining: usize) -> Result<usize, DecodeEr
         let value = reader.u8()?;
         run += usize::from(value);
         if run > remaining {
-            return Err(DecodeError::Protocol("ZRLE 游程超出 tile".into()));
+            return Err(DecodeError::Protocol(
+                mirrorage_core::locale::tr("ZRLE 游程超出 tile", "ZRLE run exceeds tile").into(),
+            ));
         }
         if value != 255 {
             return Ok(run);

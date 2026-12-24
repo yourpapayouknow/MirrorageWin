@@ -115,7 +115,11 @@ impl AudioPlayer {
                             playback.as_deref(),
                         )
                     {
-                        eprintln!("播放系统音频失败: {error}");
+                        mirrorage_core::loc!(
+                            eprintln,
+                            "播放系统音频失败: {error}",
+                            "System audio playback failed: {error}"
+                        );
                     }
                 }
                 Err(error) => {
@@ -237,8 +241,10 @@ impl AudioPlayer {
                             });
                         }
                         if samples == 0 {
-                            println!(
+                            mirrorage_core::loc!(
+                                println,
                                 "系统音频: AAC-ELD，48 kHz 立体声，WASAPI 已输出，设备缓冲={}帧，填充上限={}帧，原始模式={}，设备采样率={}，允许重采样={}",
+                                "System audio: AAC-ELD, 48 kHz stereo, WASAPI output, device buffer={} frames, fill limit={} frames, raw mode={}, device sample rate={}, resampling={}",
                                 output.capacity,
                                 output.max_fill,
                                 output.raw,
@@ -255,14 +261,20 @@ impl AudioPlayer {
                 Err(error) => {
                     errors += 1;
                     if errors == 1 {
-                        eprintln!("解码音频包失败: {error}");
+                        mirrorage_core::loc!(
+                            eprintln,
+                            "解码音频包失败: {error}",
+                            "Audio packet decoding failed: {error}"
+                        );
                     }
                     skipped += u64::from(output.wrt(&SILENCE)?.is_none());
                 }
             }
         }
-        println!(
-            "音频播放: PCM帧={samples} RTP丢包={lost} 缓冲丢弃={skipped} 解码失败={errors} 静音追赶={silent_trim} 过期追赶={late_trim}"
+        mirrorage_core::loc!(
+            println,
+            "音频播放: PCM帧={samples} RTP丢包={lost} 缓冲丢弃={skipped} 解码失败={errors} 静音追赶={silent_trim} 过期追赶={late_trim}",
+            "Audio playback: PCM frames={samples} RTP lost={lost} buffer dropped={skipped} decode errors={errors} silence catch-up={silent_trim} late catch-up={late_trim}"
         );
         Ok(())
     }

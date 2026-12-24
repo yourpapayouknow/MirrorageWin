@@ -28,10 +28,9 @@
 
 ## 快速开始
 
-从 [GitHub 发布页](https://github.com/yourpapayouknow/MirrorageWin/releases/latest) 下载 Windows x64 安装包。v0.2.0 起支持 Sunshine 串流。
+从 [GitHub 发布页](https://github.com/yourpapayouknow/MirrorageWin/releases/latest) 下载 Windows x64 安装包。
 
 - **推荐：`MirrorageSetup.exe`**。双击后选择简体中文或 English、浏览安装目录。
-- **`MirrorageWin.msi`**：标准 Windows Installer，支持双击安装或自动部署。与 EXE 安装的是同一个产品，任选一种。
 - **`MirrorageWin.zip`**：免安装，完整解压后运行 `mirrorage-gui.exe`。Sunshine 使用同一程序，无需另装 Moonlight。
 
 ### 使用代码助手构建
@@ -64,7 +63,7 @@ cmake --build build/gui --config Release
 
 Sunshine 的 GameStream 协议由现有 Rust 后端按需加载原生模块运行；配对与目录在 GUI 内完成；构建依赖由 CMake 按固定版本获取，无需 Qt SDK。离线构建可用 `MRG_COMMON_SOURCE` 指向含子模块的协议源码，用 `MRG_WINDOWS_DEPS` 指向已解压的 Windows x64 SDK，版本见 [原生组件来源](windows/moonlight/SOURCES.txt)。
 
-构建前先按 [FFmpeg 与 D3D11 构建说明](windows/nvdec/BUILD.md) 准备与 v0.2.0 兼容的 FFmpeg SDK（包含 HEVC RExt/AAC、H.264、HEVC、AV1 和 dav1d）。示例中 SDK 为 `C:/sdk/mirrorage-ffmpeg`，五个运行库 DLL 放在 `C:/sdk/mirrorage-runtime`，实际安装路径可自选。两个 DLL、开发头及 x64 MSVC 导入库须来自同一版本；将 x64 VC 运行库的 `msvcp140.dll`、`vcruntime140.dll`、`vcruntime140_1.dll` 放入同一运行时目录。Apple 与 Sunshine 共用的 D3D11 桥由 CMake 从当前源码编译。
+构建前先按 [FFmpeg 与 D3D11 构建说明](windows/nvdec/BUILD.md) 准备当前版本要求的 FFmpeg SDK（包含 HEVC RExt/AAC、H.264、HEVC、AV1 和 dav1d）。示例中 SDK 为 `C:/sdk/mirrorage-ffmpeg`，五个运行库 DLL 放在 `C:/sdk/mirrorage-runtime`，实际安装路径可自选。两个 DLL、开发头及 x64 MSVC 导入库须来自同一版本；将 x64 VC 运行库的 `msvcp140.dll`、`vcruntime140.dll`、`vcruntime140_1.dll` 放入同一运行时目录。Apple 与 Sunshine 共用的 D3D11 桥由 CMake 从当前源码编译。
 
 ```bash
 mkdir -p build/run &&

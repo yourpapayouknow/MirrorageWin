@@ -81,22 +81,39 @@ pub fn parse(data: &[u8]) -> Result<Vec<ProtoField>> {
     let mut offset = 0;
     while offset < data.len() {
         if fields.len() >= MAX_FIELDS {
-            return Err(MediaError::Protocol("protobuf 字段过多".into()));
+            return Err(MediaError::Protocol(
+                mirrorage_core::locale::tr("protobuf 字段过多", "Too many protobuf fields").into(),
+            ));
         }
         let tag = read_varint(data, &mut offset)?;
         let number = tag >> 3;
         if number == 0 {
-            return Err(MediaError::Protocol("protobuf 字段号为 0".into()));
+            return Err(MediaError::Protocol(
+                mirrorage_core::locale::tr("protobuf 字段号为 0", "protobuf field number is 0")
+                    .into(),
+            ));
         }
         let value = match tag & 7 {
             0 => ProtoValue::Uint(read_varint(data, &mut offset)?),
             2 => {
-                let length = usize::try_from(read_varint(data, &mut offset)?)
-                    .map_err(|_| MediaError::Protocol("protobuf 长度溢出".into()))?;
+                let length = usize::try_from(read_varint(data, &mut offset)?).map_err(|_| {
+                    MediaError::Protocol(
+                        mirrorage_core::locale::tr("protobuf 长度溢出", "protobuf length overflow")
+                            .into(),
+                    )
+                })?;
                 let end = offset
                     .checked_add(length)
                     .filter(|end| *end <= data.len())
-                    .ok_or_else(|| MediaError::Protocol("protobuf 字节被截断".into()))?;
+                    .ok_or_else(|| {
+                        MediaError::Protocol(
+                            mirrorage_core::locale::tr(
+                                "protobuf 字节被截断",
+                                "protobuf bytes truncated",
+                            )
+                            .into(),
+                        )
+                    })?;
                 let bytes = data[offset..end].to_vec();
                 offset = end;
                 ProtoValue::Bytes(bytes)
@@ -105,19 +122,37 @@ pub fn parse(data: &[u8]) -> Result<Vec<ProtoField>> {
                 offset = offset
                     .checked_add(8)
                     .filter(|end| *end <= data.len())
-                    .ok_or_else(|| MediaError::Protocol("protobuf fixed64 被截断".into()))?;
+                    .ok_or_else(|| {
+                        MediaError::Protocol(
+                            mirrorage_core::locale::tr(
+                                "protobuf fixed64 被截断",
+                                "protobuf fixed64 truncated",
+                            )
+                            .into(),
+                        )
+                    })?;
                 continue;
             }
             5 => {
                 offset = offset
                     .checked_add(4)
                     .filter(|end| *end <= data.len())
-                    .ok_or_else(|| MediaError::Protocol("protobuf fixed32 被截断".into()))?;
+                    .ok_or_else(|| {
+                        MediaError::Protocol(
+                            mirrorage_core::locale::tr(
+                                "protobuf fixed32 被截断",
+                                "protobuf fixed32 truncated",
+                            )
+                            .into(),
+                        )
+                    })?;
                 continue;
             }
             other => {
-                return Err(MediaError::Protocol(format!(
-                    "protobuf 线类型 {other} 不支持"
+                return Err(MediaError::Protocol(mirrorage_core::loc!(
+                    format,
+                    "protobuf 线类型 {other} 不支持",
+                    "Unsupported protobuf wire type {other}"
                 )));
             }
         };
@@ -130,19 +165,27 @@ pub fn parse(data: &[u8]) -> Result<Vec<ProtoField>> {
 fn read_varint(data: &[u8], offset: &mut usize) -> Result<u64> {
     let mut value = 0_u64;
     for shift in (0..=63).step_by(7) {
-        let byte = *data
-            .get(*offset)
-            .ok_or_else(|| MediaError::Protocol("protobuf varint 被截断".into()))?;
+        let byte = *data.get(*offset).ok_or_else(|| {
+            MediaError::Protocol(
+                mirrorage_core::locale::tr("protobuf varint 被截断", "protobuf varint truncated")
+                    .into(),
+            )
+        })?;
         *offset += 1;
         if shift == 63 && byte > 1 {
-            return Err(MediaError::Protocol("protobuf varint 溢出".into()));
+            return Err(MediaError::Protocol(
+                mirrorage_core::locale::tr("protobuf varint 溢出", "protobuf varint overflow")
+                    .into(),
+            ));
         }
         value |= u64::from(byte & 0x7f) << shift;
         if byte & 0x80 == 0 {
             return Ok(value);
         }
     }
-    Err(MediaError::Protocol("protobuf varint 过长".into()))
+    Err(MediaError::Protocol(
+        mirrorage_core::locale::tr("protobuf varint 过长", "protobuf varint too long").into(),
+    ))
 }
 
 /// 取第一个 varint 字段。

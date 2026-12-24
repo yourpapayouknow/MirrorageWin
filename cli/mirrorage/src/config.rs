@@ -62,9 +62,11 @@ pub fn load() -> Result<Config> {
         return Ok(Config::default());
     };
     match fs::read_to_string(&path) {
-        Ok(text) => parse(&text).with_context(|| format!("解析 {}", path.display())),
+        Ok(text) => parse(&text)
+            .with_context(|| mirrorage_core::loc!(format, "解析 {}", "Parse {}", path.display())),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
-        Err(error) => Err(error).with_context(|| format!("读取 {}", path.display())),
+        Err(error) => Err(error)
+            .with_context(|| mirrorage_core::loc!(format, "读取 {}", "Read {}", path.display())),
     }
 }
 
@@ -77,7 +79,7 @@ fn parse(text: &str) -> Result<Config> {
             continue;
         }
         let Some((key, value)) = line.split_once('=') else {
-            bail!("第 {} 行缺少 '='", index + 1);
+            mirrorage_core::loc!(bail, "第 {} 行缺少 '='", "Line {}: missing '='", index + 1);
         };
         let value = value.trim();
         match key.trim() {
@@ -96,20 +98,34 @@ fn parse(text: &str) -> Result<Config> {
             "capture-system-keys" => config.capture_system_keys = Some(parse_bool(value, index)?),
             "swap-win-alt" => config.swap_win_alt = Some(parse_bool(value, index)?),
             "window-mode" => {
-                config.window_mode =
-                    Some(WindowMode::from_str(value, false).map_err(|error| {
-                        anyhow::anyhow!("第 {} 行窗口模式无效: {error}", index + 1)
-                    })?)
+                config.window_mode = Some(WindowMode::from_str(value, false).map_err(|error| {
+                    mirrorage_core::loc!(
+                        anyhow::anyhow,
+                        "第 {} 行窗口模式无效: {error}",
+                        "Line {}: invalid window mode: {error}",
+                        index + 1
+                    )
+                })?)
             }
             "render-scale" => {
                 config.render_scale =
                     Some(RenderScale::from_str(value, false).map_err(|error| {
-                        anyhow::anyhow!("第 {} 行呈现比例无效: {error}", index + 1)
+                        mirrorage_core::loc!(
+                            anyhow::anyhow,
+                            "第 {} 行呈现比例无效: {error}",
+                            "Line {}: invalid render scale: {error}",
+                            index + 1
+                        )
                     })?)
             }
             "audio-device" => config.audio_device = Some(value.to_string()),
             "perf-overlay" => config.perf_overlay = Some(parse_bool(value, index)?),
-            unknown => bail!("第 {} 行未知配置项 {unknown}", index + 1),
+            unknown => mirrorage_core::loc!(
+                bail,
+                "第 {} 行未知配置项 {unknown}",
+                "Line {}: unknown config key {unknown}",
+                index + 1
+            ),
         }
     }
     Ok(config)
@@ -117,9 +133,14 @@ fn parse(text: &str) -> Result<Config> {
 
 /// 解析数值配置。
 fn parse_value<T: std::str::FromStr>(value: &str, index: usize) -> Result<T> {
-    value
-        .parse()
-        .map_err(|_| anyhow::anyhow!("第 {} 行数值非法: {value}", index + 1))
+    value.parse().map_err(|_| {
+        mirrorage_core::loc!(
+            anyhow::anyhow,
+            "第 {} 行数值非法: {value}",
+            "Line {}: invalid number: {value}",
+            index + 1
+        )
+    })
 }
 
 /// 解析布尔配置。
@@ -127,7 +148,12 @@ fn parse_bool(value: &str, index: usize) -> Result<bool> {
     match value {
         "true" | "1" => Ok(true),
         "false" | "0" => Ok(false),
-        _ => bail!("第 {} 行布尔值非法: {value}", index + 1),
+        _ => mirrorage_core::loc!(
+            bail,
+            "第 {} 行布尔值非法: {value}",
+            "Line {}: invalid boolean: {value}",
+            index + 1
+        ),
     }
 }
 
@@ -136,7 +162,12 @@ fn parse_mouse_mode(value: &str, index: usize) -> Result<MouseMode> {
     match value {
         "local" => Ok(MouseMode::Local),
         "remote" => Ok(MouseMode::Remote),
-        _ => bail!("第 {} 行鼠标模式非法: {value}", index + 1),
+        _ => mirrorage_core::loc!(
+            bail,
+            "第 {} 行鼠标模式非法: {value}",
+            "Line {}: invalid mouse mode: {value}",
+            index + 1
+        ),
     }
 }
 
@@ -146,7 +177,12 @@ fn parse_cursor_style(value: &str, index: usize) -> Result<CursorStyle> {
         "none" => Ok(CursorStyle::None),
         "native" => Ok(CursorStyle::Native),
         "default" => Ok(CursorStyle::Default),
-        _ => bail!("第 {} 行光标样式非法: {value}", index + 1),
+        _ => mirrorage_core::loc!(
+            bail,
+            "第 {} 行光标样式非法: {value}",
+            "Line {}: invalid cursor style: {value}",
+            index + 1
+        ),
     }
 }
 
@@ -155,7 +191,11 @@ pub fn apply(options: &mut Options, matches: &ArgMatches) {
     let config = match load() {
         Ok(config) => config,
         Err(error) => {
-            eprintln!("配置文件无效: {error}");
+            mirrorage_core::loc!(
+                eprintln,
+                "配置文件无效: {error}",
+                "Invalid configuration file: {error}"
+            );
             Config::default()
         }
     };

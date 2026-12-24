@@ -71,13 +71,19 @@ impl AacDecoder {
                 load_symbol(&codec, b"avcodec_version\0")?;
             let util_ver: unsafe extern "C" fn() -> u32 = load_symbol(&util, b"avutil_version\0")?;
             if codec_ver() >> 16 != 63 || util_ver() >> 16 != 61 {
-                return Err(WinError::InvalidArgument("FFmpeg 音频 ABI 不匹配"));
+                return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                    "FFmpeg 音频 ABI 不匹配",
+                    "FFmpeg audio ABI mismatch",
+                )));
             }
             let dec_find: unsafe extern "C" fn(*const i8) -> *const c_void =
                 load_symbol(&codec, b"avcodec_find_decoder_by_name\0")?;
             let decoder = dec_find(c"aac".as_ptr());
             if decoder.is_null() {
-                return Err(WinError::InvalidArgument("FFmpeg 构建缺少 AAC 解码器"));
+                return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                    "FFmpeg 构建缺少 AAC 解码器",
+                    "FFmpeg build lacks an AAC decoder",
+                )));
             }
             let ctx_alloc: unsafe extern "C" fn(*const c_void) -> *mut c_void =
                 load_symbol(&codec, b"avcodec_alloc_context3\0")?;
@@ -110,7 +116,13 @@ impl AacDecoder {
             result.packet = pkt_alloc();
             result.frame = frm_alloc();
             if result.ctx.is_null() || result.packet.is_null() || result.frame.is_null() {
-                return Err(WinError::Audio("分配解码器缓冲区失败".into()));
+                return Err(WinError::Audio(
+                    mirrorage_core::locale::tr(
+                        "分配解码器缓冲区失败",
+                        "Failed to allocate decoder buffer",
+                    )
+                    .into(),
+                ));
             }
             aac_chk(set_opt(
                 result.ctx,
@@ -135,8 +147,12 @@ impl AacDecoder {
         data: &[u8],
         pcm: &mut [f32; AUDIO_FRAMES * AUDIO_CHANNELS],
     ) -> Result<bool> {
-        let size =
-            i32::try_from(data.len()).map_err(|_| WinError::InvalidArgument("音频包过大"))?;
+        let size = i32::try_from(data.len()).map_err(|_| {
+            WinError::InvalidArgument(mirrorage_core::locale::tr(
+                "音频包过大",
+                "Audio packet too large",
+            ))
+        })?;
         if size == 0 {
             return Ok(false);
         }
@@ -148,7 +164,13 @@ impl AacDecoder {
                 let extra =
                     (self.side_data)(self.packet, AV_PKT_DATA_NEW_EXTRADATA, AUDIO_CONFIG.len());
                 if extra.is_null() {
-                    return Err(WinError::Audio("分配音频配置失败".into()));
+                    return Err(WinError::Audio(
+                        mirrorage_core::locale::tr(
+                            "分配音频配置失败",
+                            "Failed to allocate audio configuration",
+                        )
+                        .into(),
+                    ));
                 }
                 copy_nonoverlapping(AUDIO_CONFIG.as_ptr(), extra, AUDIO_CONFIG.len());
             }
@@ -166,7 +188,10 @@ impl AacDecoder {
                 || frame.linesize[0] < (AUDIO_FRAMES * size_of::<f32>()) as i32
                 || frame.data[..AUDIO_CHANNELS].contains(&null())
             {
-                return Err(WinError::InvalidArgument("AAC-ELD 输出格式异常"));
+                return Err(WinError::InvalidArgument(mirrorage_core::locale::tr(
+                    "AAC-ELD 输出格式异常",
+                    "Unexpected AAC-ELD output format",
+                )));
             }
             let left = slice::from_raw_parts(frame.data[0].cast::<f32>(), AUDIO_FRAMES);
             let right = slice::from_raw_parts(frame.data[1].cast::<f32>(), AUDIO_FRAMES);
@@ -196,7 +221,11 @@ impl Drop for AacDecoder {
 /// 检查解码器返回码。
 fn aac_chk(code: i32) -> Result<()> {
     if code < 0 {
-        return Err(WinError::Audio(format!("AAC 解码失败: {code}")));
+        return Err(WinError::Audio(mirrorage_core::loc!(
+            format,
+            "AAC 解码失败: {code}",
+            "AAC decode failed: {code}"
+        )));
     }
     Ok(())
 }

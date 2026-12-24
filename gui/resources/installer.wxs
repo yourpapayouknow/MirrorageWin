@@ -14,6 +14,18 @@
     <Icon Id="AppIcon" SourceFile="$(var.AppIcon)" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon" />
     <Property Id="INSTALLFOLDER" Secure="yes" />
+    <!-- A commit-only, impersonated action: never run on repair, rollback,
+         partial removal or the old-product uninstall during a major upgrade. -->
+    <Binary Id="CleanupExecutable" SourceFile="$(var.CleanupExe)" />
+    <CustomAction Id="PurgeUserData" BinaryRef="CleanupExecutable"
+                  ExeCommand="--final-uninstall" Execute="commit" Impersonate="yes" Return="check" />
+    <CustomAction Id="RequireRollbackForPurge" Error="Mirrorage requires Windows Installer rollback support to safely remove its local data." />
+    <InstallExecuteSequence>
+      <Custom Action="RequireRollbackForPurge" After="InstallValidate"
+              Condition="Installed AND REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND RollbackDisabled" />
+      <Custom Action="PurgeUserData" Before="InstallFinalize"
+              Condition="Installed AND REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
     <Property Id="PREVIOUSINSTALLFOLDER" Secure="yes">
       <RegistrySearch Id="ReadInstallFolder" Root="HKCU" Key="Software\Mirrorage\Installer"
                       Name="InstallFolder" Type="raw" />

@@ -1,9 +1,9 @@
 Mirrorage GameStream native runtime (Windows x64)
 No Moonlight executable, Qt runtime, QML plugins, EasyTier runtime, or PyroWave DLL is shipped.
 
-Mirrorage v0.2.0 corresponding source and build scripts:
-https://github.com/yourpapayouknow/MirrorageWin/tree/v0.2.0
-https://github.com/yourpapayouknow/MirrorageWin/releases/tag/v0.2.0
+Mirrorage v1.0.0 corresponding source and build scripts:
+https://github.com/yourpapayouknow/MirrorageWin/tree/v1.0.0
+https://github.com/yourpapayouknow/MirrorageWin/releases/tag/v1.0.0
 The project's source at this tag and the following pinned dependency sources
 are the corresponding source for the distributed native client.
 

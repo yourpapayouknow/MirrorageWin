@@ -19,11 +19,20 @@ pub fn run() -> Result<()> {
         .take(WIRE_LIMIT + 2)
         .read_until(b'\n', &mut request)?;
     if request.pop() != Some(b'\n') || request.len() as u64 > WIRE_LIMIT {
-        bail!("无效的 Sunshine 会话配置长度");
+        mirrorage_core::loc!(
+            bail,
+            "无效的 Sunshine 会话配置长度",
+            "Invalid Sunshine session configuration length"
+        );
     }
     drop(input);
     let path = std::env::current_exe()?.with_file_name("mirrorage-moon.dll");
-    let transport = Arc::new(MoonTransport::load(&path).context("加载 Mirrorage 串流模块失败")?);
+    let transport = Arc::new(
+        MoonTransport::load(&path).context(mirrorage_core::locale::tr(
+            "加载 Mirrorage 串流模块失败",
+            "Failed to load Mirrorage streaming module",
+        ))?,
+    );
     let cancel = Arc::clone(&transport);
     thread::spawn(move || {
         // The parent closes its write end on disconnect or exit. A single explicit

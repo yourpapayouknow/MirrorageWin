@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(MirrorageGUI VERSION 0.2.0 LANGUAGES C CXX)
+project(MirrorageGUI VERSION 1.0.0 LANGUAGES C CXX)
 
 if(NOT WIN32 OR NOT MSVC)
     message(FATAL_ERROR "MirrorageGUI requires Windows and MSVC.")
@@ -13,10 +13,12 @@ add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../vendor/iwmeiui" iwmeiui)
 get_target_property(core_ui_source core-ui SOURCE_DIR)
 
 add_library(mirrorage-gui-core STATIC
+    src/diagnostics.cpp
     src/bcknd.cpp
     src/moon_discovery.cpp
     src/moon_settings.cpp
     src/moon_file_view.cpp
+    src/about.cpp
     src/uiext.cpp
     src/app.cpp
 )
@@ -51,6 +53,7 @@ target_link_libraries(mirrorage-gui-core
     PUBLIC
         iwmeiui::iwmeiui
     PRIVATE
+        version
         advapi32
         mrg-ssl mrg-crypto
         crypt32 runtimeobject
@@ -70,7 +73,12 @@ target_link_libraries(mirrorage-gui-core
 add_executable(mirrorage-gui WIN32 src/main.cpp resources/app.rc)
 set_property(SOURCE resources/app.rc APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/wallpaper-macos.jpg"
-    "${CMAKE_CURRENT_SOURCE_DIR}/resources/wallpaper-windows.jpg")
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/wallpaper-windows.jpg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/iwmei-avatar.jpg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/legal/CN-terms.txt"
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/legal/CN-privacy.txt"
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/legal/INTL-terms.txt"
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/legal/INTL-privacy.txt")
 set_property(SOURCE resources/app.rc APPEND PROPERTY COMPILE_DEFINITIONS
     "MIRRORAGE_VERSION_NUM=${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0"
     "MIRRORAGE_VERSION_TEXT=\"${PROJECT_VERSION}\"")
@@ -83,6 +91,17 @@ target_compile_options(mirrorage-gui-cli PRIVATE /utf-8 /W4)
 target_link_libraries(mirrorage-gui-cli PRIVATE mirrorage-gui-core)
 
 enable_testing()
+add_executable(mirrorage-uninstall-cleanup-test src/uninstall_cleanup.cpp)
+target_compile_features(mirrorage-uninstall-cleanup-test PRIVATE cxx_std_17)
+target_compile_definitions(mirrorage-uninstall-cleanup-test PRIVATE MRG_CLEANUP_TEST UNICODE _UNICODE)
+target_compile_options(mirrorage-uninstall-cleanup-test PRIVATE /utf-8 /W4)
+target_link_libraries(mirrorage-uninstall-cleanup-test PRIVATE shell32 ole32 advapi32 uuid)
+add_test(NAME mirrorage-uninstall-cleanup-offline COMMAND mirrorage-uninstall-cleanup-test)
+add_executable(mirrorage-diagnostics-test tests/diagnostics_test.cpp)
+target_link_libraries(mirrorage-diagnostics-test PRIVATE mirrorage-gui-core)
+target_compile_options(mirrorage-diagnostics-test PRIVATE /utf-8 /W4)
+add_test(NAME mirrorage-diagnostics-offline COMMAND mirrorage-diagnostics-test)
+set_tests_properties(mirrorage-diagnostics-offline PROPERTIES TIMEOUT 180)
 add_executable(mirrorage-moon-pointer-test tests/moon_pointer_test.cpp)
 target_compile_features(mirrorage-moon-pointer-test PRIVATE cxx_std_17)
 target_compile_definitions(mirrorage-moon-pointer-test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
@@ -160,6 +179,11 @@ if(MIRRORAGE_RUNTIME_DIR)
            NAME "Mirrorage Windows x64 ${MIRRORAGE_INSTALLER_VERSION}" TYPE SHA1 UPPER)
     set(installer_id "{${installer_id}}")
     set(msi_path "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/MirrorageWin.msi")
+    add_executable(mirrorage-uninstall-cleanup WIN32 src/uninstall_cleanup.cpp)
+    target_compile_features(mirrorage-uninstall-cleanup PRIVATE cxx_std_17)
+    target_compile_definitions(mirrorage-uninstall-cleanup PRIVATE UNICODE _UNICODE)
+    target_compile_options(mirrorage-uninstall-cleanup PRIVATE /utf-8 /W4)
+    target_link_libraries(mirrorage-uninstall-cleanup PRIVATE shell32 ole32 advapi32 uuid)
     set(resources "${CMAKE_CURRENT_SOURCE_DIR}/resources")
     find_program(WIX_EXECUTABLE NAMES wix HINTS "$ENV{USERPROFILE}/.dotnet/tools" REQUIRED)
     set(WIX_UI_EXTENSION "WixToolset.UI.wixext" CACHE STRING "WiX UI extension name or DLL matching wix.exe")
@@ -207,6 +231,7 @@ if(MIRRORAGE_RUNTIME_DIR)
             -pdbtype none
             -define "ProductVersion=${MIRRORAGE_INSTALLER_VERSION}"
             -define "ProductCode=${installer_id}"
+            -define "CleanupExe=$<TARGET_FILE:mirrorage-uninstall-cleanup>"
             -define "GuiExe=${gui_exe}"
             -define "GuiCliExe=${gui_cli_exe}"
             -define "MoonBridge=$<TARGET_FILE:mirrorage-moon>"
@@ -219,7 +244,7 @@ if(MIRRORAGE_RUNTIME_DIR)
             -define "AppIcon=${resources}/app.ico"
             -out "${msi_path}"
             "${resources}/installer.wxs"
-        DEPENDS ${gui_dep}
+        DEPENDS ${gui_dep} mirrorage-uninstall-cleanup
         VERBATIM)
 
     find_program(INNO_SETUP_COMPILER NAMES ISCC)

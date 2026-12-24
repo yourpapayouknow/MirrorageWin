@@ -205,10 +205,10 @@ pub struct ClipboardTag {
 #[derive(Debug, thiserror::Error)]
 pub enum PasteboardError {
     /// 底层 I/O 失败。
-    #[error("剪贴板 I/O 错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("剪贴板 I/O 错误: ", "Clipboard I/O error: "))]
     Io(#[from] std::io::Error),
     /// 字段超过上限。
-    #[error("剪贴板字段 {length} 超过 {limit} 字节上限")]
+    #[error("{_mrg_l0}{length}{_mrg_l1}{limit}{_mrg_l2}", _mrg_l0 = mirrorage_core::locale::tr("剪贴板字段 ", "Clipboard field "), _mrg_l1 = mirrorage_core::locale::tr(" 超过 ", " exceeds the "), _mrg_l2 = mirrorage_core::locale::tr(" 字节上限", "-byte limit"))]
     TooLarge {
         /// 实际长度。
         length: usize,
@@ -216,16 +216,16 @@ pub enum PasteboardError {
         limit: usize,
     },
     /// 数据不足。
-    #[error("剪贴板数据截断")]
+    #[error("{_mrg_l0}", _mrg_l0 = mirrorage_core::locale::tr("剪贴板数据截断", "Clipboard data truncated"))]
     Truncated,
     /// 条目数超限。
-    #[error("剪贴板条目数超过 {limit}")]
+    #[error("{_mrg_l0}{limit}", _mrg_l0 = mirrorage_core::locale::tr("剪贴板条目数超过 ", "Clipboard item count exceeds "))]
     TooManyEntries {
         /// 上限。
         limit: usize,
     },
     /// 解压长度与声明不符。
-    #[error("剪贴板解压长度 {actual} 与声明 {expected} 不符")]
+    #[error("{_mrg_l0}{actual}{_mrg_l1}{expected}{_mrg_l2}", _mrg_l0 = mirrorage_core::locale::tr("剪贴板解压长度 ", "Clipboard decompressed length "), _mrg_l1 = mirrorage_core::locale::tr(" 与声明 ", " differs from declared "), _mrg_l2 = mirrorage_core::locale::tr(" 不符", ""))]
     InflateLength {
         /// 声明长度。
         expected: usize,

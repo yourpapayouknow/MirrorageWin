@@ -1,6 +1,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include "mrg_locale.h"
 #include "moon_abr.h"
 #include "moon_control.h"
 #include "moon_diag.h"
@@ -115,7 +116,7 @@ struct MoonAbr::Impl {
             const bool reached=request("api/abr/capabilities","",raw);
             const auto caps=reached ? parseObject(raw) : std::nullopt;
             if (!caps || !flag(*caps,L"supported") || stopping.load()) {
-                if (!stopping.load()) moonDiagNotice(L"主机未提供自适应码率，本次沿用设定码率");
+                if (!stopping.load()) moonDiagNotice(tr(L"主机未提供自适应码率，本次沿用设定码率",L"Host adaptive bitrate unavailable. Using the configured bitrate."));
                 return;
             }
             const int hostCap=integer(*caps,L"hostMaxBitrate",cap);
@@ -149,10 +150,10 @@ struct MoonAbr::Impl {
                         const auto info=parseObject(raw);
                         if (info) { currentRate.store(integer(*info,L"newBitrate",currentRate.load())); failures=0; continue; }
                     }
-                    if (++failures==3 && !stopping.load()) moonDiagNotice(L"主机连续三次未确认码率反馈，正在重试");
+                    if (++failures==3 && !stopping.load()) moonDiagNotice(tr(L"主机连续三次未确认码率反馈，正在重试",L"The host has not confirmed bitrate feedback. Retrying."));
                 }
             } else {
-                if (!stopping.load()) moonDiagNotice(L"主机未确认开启自适应码率");
+                if (!stopping.load()) moonDiagNotice(tr(L"主机未确认开启自适应码率",L"The host did not confirm adaptive bitrate."));
                 // An explicit boolean false means the host rejected the change.
                 // Empty/malformed response is ambiguous, so still disable on exit.
                 if (config) { try { cleanup=config->GetNamedBoolean(L"success"); } catch (...) {} }

@@ -100,9 +100,11 @@ pub(crate) fn desk_size(
             display.height.saturating_mul(display.density),
         )
     });
-    ensure!(
+    mirrorage_core::loc!(
+        ensure,
         (200..=8192).contains(&width) && (200..=8192).contains(&height),
-        "RDP 桌面宽高应在 200 到 8192 像素之间"
+        "RDP 桌面宽高应在 200 到 8192 像素之间",
+        "RDP desktop dimensions must be 200–8192 pixels"
     );
     Ok((width & !1, height, scale))
 }

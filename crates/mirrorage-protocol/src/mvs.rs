@@ -263,7 +263,9 @@ pub(crate) fn inverse_dct(
     }
     let rows = if uniform { 8 } else { 64 };
     for row in (0..rows).step_by(8) {
-        let line: [i32; 8] = workspace[row..row + 8].try_into().expect("IDCT 行");
+        let line: [i32; 8] = workspace[row..row + 8]
+            .try_into()
+            .expect(mirrorage_core::locale::tr("IDCT 行", "IDCT row"));
         if line[1] | line[2] | line[3] | line[4] | line[5] | line[6] | line[7] == 0 {
             let value = clamp_sample(((line[0] + 16) >> 5) + 128);
             for index in 0..8 {
@@ -277,7 +279,9 @@ pub(crate) fn inverse_dct(
         }
     }
     if uniform {
-        let first: [u8; 8] = output[0..8].try_into().expect("IDCT 首行");
+        let first: [u8; 8] = output[0..8]
+            .try_into()
+            .expect(mirrorage_core::locale::tr("IDCT 首行", "IDCT first row"));
         for row in (8..64).step_by(8) {
             output[row..row + 8].copy_from_slice(&first);
         }
@@ -741,28 +745,28 @@ const CACHE_CHUNK_BITS: usize = 10;
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum MvsError {
     /// 空更新。
-    #[error("MVS 更新为空")]
+    #[error("{_mrg_l0}", _mrg_l0 = mirrorage_core::locale::tr("MVS 更新为空", "Empty MVS update"))]
     Empty,
     /// 未知更新类型。
-    #[error("未知 MVS 更新类型 {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("未知 MVS 更新类型 ", "Unknown MVS update type "))]
     UnknownUpdate(u8),
     /// 矩形越界。
-    #[error("MVS 矩形 {0}x{1} 在 {2},{3} 越界")]
+    #[error("{_mrg_l0}{0}x{1}{_mrg_l2}{2},{3}{_mrg_l4}", _mrg_l0 = mirrorage_core::locale::tr("MVS 矩形 ", "MVS rectangle "), _mrg_l2 = mirrorage_core::locale::tr(" 在 ", " at "), _mrg_l4 = mirrorage_core::locale::tr(" 越界", " is out of bounds"))]
     Rectangle(usize, usize, usize, usize),
     /// 量化表长度错误。
-    #[error("MVS 量化表 {0} 字节，期望 {QUANTIZATION_UPDATE_LENGTH}")]
+    #[error("{_mrg_l0}{0}{_mrg_l1}{QUANTIZATION_UPDATE_LENGTH}", _mrg_l0 = mirrorage_core::locale::tr("MVS 量化表 ", "MVS quantization table "), _mrg_l1 = mirrorage_core::locale::tr(" 字节，期望 ", " bytes, expected "))]
     QuantizationLength(usize),
     /// 完整更新过短。
-    #[error("MVS 完整更新长度不足")]
+    #[error("{_mrg_l0}", _mrg_l0 = mirrorage_core::locale::tr("MVS 完整更新长度不足", "MVS full update too short"))]
     ShortFull,
     /// 完整更新标记错误。
-    #[error("MVS 完整更新标记 0x{0:06x}，期望 0x6d7673")]
+    #[error("{_mrg_l0}{0:06x}{_mrg_l1}", _mrg_l0 = mirrorage_core::locale::tr("MVS 完整更新标记 0x", "MVS full update marker 0x"), _mrg_l1 = mirrorage_core::locale::tr("，期望 0x6d7673", ", expected 0x6d7673"))]
     BadMarker(u32),
     /// 完整更新数据无效。
-    #[error("MVS 完整更新在 tile 行 {0} 无效")]
+    #[error("{_mrg_l0}{0}{_mrg_l1}", _mrg_l0 = mirrorage_core::locale::tr("MVS 完整更新在 tile 行 ", "MVS full update invalid at tile row "), _mrg_l1 = mirrorage_core::locale::tr(" 无效", ""))]
     InvalidFull(usize),
     /// 部分更新错误。
-    #[error("MVS 部分更新错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("MVS 部分更新错误: ", "MVS partial update error: "))]
     Partial(String),
 }
 
@@ -990,13 +994,17 @@ impl Decoder {
         target: &mut Framebuffer,
     ) -> Result<(), MvsError> {
         if update.len() < 6 {
-            return Err(MvsError::Partial("头部不足 6 字节".into()));
+            return Err(MvsError::Partial(
+                mirrorage_core::locale::tr("头部不足 6 字节", "Header shorter than 6 bytes").into(),
+            ));
         }
         let secondary_offset =
             (usize::from(update[3]) << 16) | (usize::from(update[4]) << 8) | usize::from(update[5]);
         if secondary_offset < 6 || secondary_offset > update.len() {
-            return Err(MvsError::Partial(format!(
-                "辅助流偏移 {secondary_offset} 非法"
+            return Err(MvsError::Partial(mirrorage_core::loc!(
+                format,
+                "辅助流偏移 {secondary_offset} 非法",
+                "Invalid secondary stream offset {secondary_offset}"
             )));
         }
         let mut primary = BitReader::new(&update[6..secondary_offset]);
@@ -1022,8 +1030,10 @@ impl Decoder {
             let tile_type = primary.read(3);
             let run = read_repeat_count(&mut primary);
             if run > total - tile_index {
-                return Err(MvsError::Partial(format!(
-                    "tile 游程 {run} 在 {tile_index} 越界 {total}"
+                return Err(MvsError::Partial(mirrorage_core::loc!(
+                    format,
+                    "tile 游程 {run} 在 {tile_index} 越界 {total}",
+                    "Tile run {run} at {tile_index} exceeds {total}"
                 )));
             }
             let end = tile_index + run;
@@ -1119,8 +1129,10 @@ impl Decoder {
                     TILE_RICE => {
                         if secondary.read_bit() {
                             if !has_previous {
-                                return Err(MvsError::Partial(format!(
-                                    "Rice tile {tile_index} 无上一块"
+                                return Err(MvsError::Partial(mirrorage_core::loc!(
+                                    format,
+                                    "Rice tile {tile_index} 无上一块",
+                                    "Rice tile {tile_index} has no previous block"
                                 )));
                             }
                         } else {
@@ -1175,8 +1187,10 @@ impl Decoder {
                 tile_index += 1;
             }
             if primary.failed() || secondary.failed() {
-                return Err(MvsError::Partial(format!(
-                    "部分更新在 {tile_index}/{total} tile 后无效"
+                return Err(MvsError::Partial(mirrorage_core::loc!(
+                    format,
+                    "部分更新在 {tile_index}/{total} tile 后无效",
+                    "Partial update invalid after tile {tile_index}/{total}"
                 )));
             }
         }
@@ -1187,8 +1201,10 @@ impl Decoder {
             || primary.failed()
             || secondary.failed()
         {
-            return Err(MvsError::Partial(format!(
-                "标记 0x{primary_marker:02x}/0x{secondary_marker:02x}，期望 0x6d"
+            return Err(MvsError::Partial(mirrorage_core::loc!(
+                format,
+                "标记 0x{primary_marker:02x}/0x{secondary_marker:02x}，期望 0x6d",
+                "Marker 0x{primary_marker:02x}/0x{secondary_marker:02x}, expected 0x6d"
             )));
         }
         Ok(())

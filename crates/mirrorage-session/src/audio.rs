@@ -45,7 +45,11 @@ impl AudioLeg {
             .name("mirrorage-audio-rx".into())
             .spawn(move || {
                 if let Err(error) = state.rcv(&socket, &running, &output) {
-                    eprintln!("接收音频失败: {error}");
+                    mirrorage_core::loc!(
+                        eprintln,
+                        "接收音频失败: {error}",
+                        "Audio receive failed: {error}"
+                    );
                 }
             })?;
         Ok(Self {
@@ -135,8 +139,10 @@ impl AudioRx {
             self.order.tck(now, &mut emit);
             if now >= next_report {
                 if undelivered != reported_drops {
-                    eprintln!(
+                    mirrorage_core::loc!(
+                        eprintln,
                         "音频队列: t={}ms 丢弃={} 最长到包间隔={gap_ms}ms 连续突发={max_burst}",
+                        "Audio queue: t={}ms dropped={} max packet gap={gap_ms}ms max burst={max_burst}",
                         now,
                         undelivered - reported_drops
                     );
@@ -148,7 +154,11 @@ impl AudioRx {
                 next_report = now + 1_000;
             }
         }
-        println!("音频接收: 收包={received} 队列丢弃={undelivered}");
+        mirrorage_core::loc!(
+            println,
+            "音频接收: 收包={received} 队列丢弃={undelivered}",
+            "Audio receive: packets={received} queue dropped={undelivered}"
+        );
         Ok(())
     }
 

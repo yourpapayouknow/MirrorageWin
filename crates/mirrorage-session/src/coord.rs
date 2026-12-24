@@ -287,7 +287,11 @@ impl MediaCoordinator {
         self.peer.begin(id);
         let bytes = peer::encode_message(PeerAction::TakeOver, id, 0).ok()?;
         self.peer_take_at = Some(now_ms);
-        eprintln!("媒体占用: 请求接管");
+        mirrorage_core::loc!(
+            eprintln,
+            "媒体占用: 请求接管",
+            "Media busy: requesting control"
+        );
         Some(CoordCmd::Send(bytes))
     }
 
@@ -297,7 +301,9 @@ impl MediaCoordinator {
         if let Ok(bytes) = peer::encode_message(PeerAction::Released, id, target) {
             self.pending.push_back(CoordCmd::Send(bytes));
         }
-        self.pending.push_back(CoordCmd::Abort("他人接管".into()));
+        self.pending.push_back(CoordCmd::Abort(
+            mirrorage_core::locale::tr("他人接管", "Another user took control").into(),
+        ));
     }
 
     /// 发送已暂存的占用答复。
@@ -330,7 +336,11 @@ impl MediaCoordinator {
             self.release_held(&mut cmds);
             cmds.push(CoordCmd::Send(self.encodings_message()));
             if self.waiting_peer {
-                eprintln!("媒体忙: 等待占用方释放");
+                mirrorage_core::loc!(
+                    eprintln,
+                    "媒体忙: 等待占用方释放",
+                    "Media busy: waiting for current owner to release"
+                );
             }
             return cmds;
         }
@@ -353,7 +363,11 @@ impl MediaCoordinator {
                 .as_ref()
                 .map(|previous| previous.ports_payload.clone())
                 .unwrap_or_default();
-            eprintln!("媒体失败: {reason}；以兼容 Offer 重试");
+            mirrorage_core::loc!(
+                eprintln,
+                "媒体失败: {reason}；以兼容 Offer 重试",
+                "Media failed: {reason}; retrying with compatible offer"
+            );
             self.state = Some(state);
             cmds.push(CoordCmd::Send(self.encodings_message()));
             cmds.extend(self.reoffer_message());
@@ -373,13 +387,17 @@ impl MediaCoordinator {
             if self.peer.released()
                 || now_ms.saturating_sub(sent) >= peer::TAKEOVER_TIMEOUT.as_millis() as u64
             {
-                eprintln!("媒体占用: 重新协商");
+                mirrorage_core::loc!(eprintln, "媒体占用: 重新协商", "Media busy: renegotiating");
                 return self.retry_when_free();
             }
         } else if now_ms >= peer::QUERY_TIMEOUT.as_millis() as u64 {
             self.waiting_peer = false;
             self.peer_querying = false;
-            eprintln!("媒体占用: 查询超时");
+            mirrorage_core::loc!(
+                eprintln,
+                "媒体占用: 查询超时",
+                "Media busy: query timed out"
+            );
         }
         Vec::new()
     }
@@ -521,7 +539,9 @@ impl MediaCoordinator {
             return Ok(vec![CoordCmd::Send(auto_pasteboard(true).to_vec())]);
         }
         if code == SESSION_ENDING {
-            return Err(SessionError::Unsupported("远端会话已结束".into()));
+            return Err(SessionError::Unsupported(
+                mirrorage_core::locale::tr("远端会话已结束", "Remote session ended").into(),
+            ));
         }
         if code == DISPLAYS_WAKE {
             let Some(display) = self.virtual_display else {

@@ -95,7 +95,12 @@ impl DvcProcessor for GfxChannel {
                         "server RDPGFX profile does not enable AVC hardware decoding"
                     ));
                 }
-                eprintln!("RDPGFX 已协商 AVC (0x{:08X})", negotiated.0.version.0);
+                mirrorage_core::loc!(
+                    eprintln,
+                    "RDPGFX 已协商 AVC (0x{:08X})",
+                    "RDPGFX negotiated AVC (0x{:08X})",
+                    negotiated.0.version.0
+                );
                 self.confirmed = true;
             }
             if self.confirmed {
@@ -137,8 +142,10 @@ impl Surf {
             right: value.right.into(),
             bottom: value.bottom.into(),
         };
-        ensure!(
+        mirrorage_core::loc!(
+            ensure,
             rect.fits(self.width, self.height),
+            "RDP 矩形超出图形表面",
             "RDP rectangle outside graphics surface"
         );
         Ok(rect)
@@ -229,7 +236,13 @@ impl Paint {
             GfxPdu::ResetGraphics(pdu) => {
                 let desktop = self.gpu.texture(pdu.width, pdu.height)?;
                 if (self.width, self.height) != (pdu.width, pdu.height) {
-                    eprintln!("RDP 远端桌面尺寸 {}x{}", pdu.width, pdu.height);
+                    mirrorage_core::loc!(
+                        eprintln,
+                        "RDP 远端桌面尺寸 {}x{}",
+                        "RDP remote desktop size {}x{}",
+                        pdu.width,
+                        pdu.height
+                    );
                 }
 
                 self.surfaces.clear();
@@ -250,9 +263,11 @@ impl Paint {
                     .values()
                     .map(|s| bytes(s.width, s.height))
                     .sum();
-                ensure!(
+                mirrorage_core::loc!(
+                    ensure,
                     (sum + bytes(width, height)) * (1 + u64::from(self.reserve444)) <= MAX_BYTES
                         && self.surfaces.len() < 256,
+                    "RDP 图形表面超过资源上限",
                     "RDP graphics surface budget exceeded"
                 );
                 let texture = self.gpu.texture(width, height)?;
@@ -276,18 +291,24 @@ impl Paint {
                 self.dirty = true;
             }
             GfxPdu::MapSurfaceToOutput(pdu) => {
-                let surface = self
-                    .surfaces
-                    .get_mut(&pdu.surface_id)
-                    .context("missing RDP surface")?;
+                let surface =
+                    self.surfaces
+                        .get_mut(&pdu.surface_id)
+                        .context(mirrorage_core::locale::tr(
+                            "缺少 RDP 图形表面",
+                            "missing RDP surface",
+                        ))?;
                 surface.origin = Some((pdu.output_origin_x, pdu.output_origin_y));
                 self.dirty = true;
             }
             GfxPdu::WireToSurface1(pdu) => {
-                let surface = self
-                    .surfaces
-                    .get_mut(&pdu.surface_id)
-                    .context("missing RDP surface")?;
+                let surface =
+                    self.surfaces
+                        .get_mut(&pdu.surface_id)
+                        .context(mirrorage_core::locale::tr(
+                            "缺少 RDP 图形表面",
+                            "missing RDP surface",
+                        ))?;
                 match pdu.codec_id {
                     Codec1Type::Avc420 => {
                         self.decoded |= Self::avc(
@@ -331,7 +352,11 @@ impl Paint {
                         let rect = surface.rect(pdu.destination_rectangle)?;
                         self.gpu.upload(&surface.texture, rect, &pdu.bitmap_data)?;
                     }
-                    codec => bail!("RDP server sent unsupported graphics codec {codec:?}"),
+                    codec => mirrorage_core::loc!(
+                        bail,
+                        "RDP 服务器发送了不支持的图形编码 {codec:?}",
+                        "RDP server sent unsupported graphics codec {codec:?}"
+                    ),
                 }
                 self.dirty = true;
             }
@@ -373,8 +398,10 @@ impl Paint {
                     .filter(|(slot, _)| **slot != pdu.cache_slot)
                     .map(|(_, item)| bytes(item.width, item.height))
                     .sum();
-                ensure!(
+                mirrorage_core::loc!(
+                    ensure,
                     sum + bytes(width, height) <= CACHE_BYTES && pdu.cache_slot < 4096,
+                    "RDP 图形缓存超过上限",
                     "RDP graphics cache budget exceeded"
                 );
                 let texture = self.gpu.texture(width, height)?;
@@ -389,10 +416,13 @@ impl Paint {
                 );
             }
             GfxPdu::CacheToSurface(pdu) => {
-                let cached = self
-                    .cache
-                    .get(&pdu.cache_slot)
-                    .context("missing RDP cache slot")?;
+                let cached =
+                    self.cache
+                        .get(&pdu.cache_slot)
+                        .context(mirrorage_core::locale::tr(
+                            "缺少 RDP 缓存槽",
+                            "missing RDP cache slot",
+                        ))?;
                 let dst = self.surface(pdu.surface_id)?;
                 let rect = whole(cached.width, cached.height);
                 for point in pdu.destination_points {
@@ -404,14 +434,18 @@ impl Paint {
                 self.cache.remove(&pdu.cache_slot);
             }
             GfxPdu::StartFrame(pdu) => {
-                ensure!(
+                mirrorage_core::loc!(
+                    ensure,
                     self.frame.replace(pdu.frame_id).is_none(),
+                    "RDP 图形帧嵌套",
                     "nested RDP graphics frame"
                 );
             }
             GfxPdu::EndFrame(pdu) => {
-                ensure!(
+                mirrorage_core::loc!(
+                    ensure,
                     self.frame.take() == Some(pdu.frame_id),
+                    "RDP 图形帧不匹配",
                     "mismatched RDP graphics frame"
                 );
                 self.frames = self.frames.wrapping_add(1);
@@ -424,7 +458,9 @@ impl Paint {
                     total_frames_decoded: self.frames,
                 }));
             }
-            command => bail!(
+            command => mirrorage_core::loc!(
+                bail,
+                "RDP 服务器发送了协商配置范围之外的图形命令: {:?}",
                 "RDP server sent a graphics command outside the negotiated profile: {:?}",
                 std::mem::discriminant(&command)
             ),
@@ -527,9 +563,17 @@ impl Paint {
         if surface.avc.is_none() {
             surface.avc = Some(first_decoder.take().map_or_else(|| gpu.decoder(), Ok)?);
         }
-        let decoder = surface.avc.as_mut().context("missing RDP AVC420 decoder")?;
+        let decoder = surface.avc.as_mut().context(mirrorage_core::locale::tr(
+            "缺少 RDP AVC420 解码器",
+            "missing RDP AVC420 decoder",
+        ))?;
         let time = decoder.push(avc.data)?;
-        ensure!(surface.pending.len() < 8, "RDP AVC decoder backlog");
+        mirrorage_core::loc!(
+            ensure,
+            surface.pending.len() < 8,
+            "RDP AVC 解码队列积压",
+            "RDP AVC decoder backlog"
+        );
         surface.pending.push_back(QueuedAvc {
             time,
             view,
@@ -541,11 +585,18 @@ impl Paint {
                 .pending
                 .iter()
                 .position(|queued| queued.time == picture.time)
-                .context("RDP AVC picture does not match submitted frame")?;
-            let QueuedAvc { view, rects, .. } = surface
-                .pending
-                .remove(index)
-                .context("missing RDP AVC region")?;
+                .context(mirrorage_core::locale::tr(
+                    "RDP AVC 画面与已提交帧不匹配",
+                    "RDP AVC picture does not match submitted frame",
+                ))?;
+            let QueuedAvc { view, rects, .. } =
+                surface
+                    .pending
+                    .remove(index)
+                    .context(mirrorage_core::locale::tr(
+                        "缺少 RDP AVC 区域",
+                        "missing RDP AVC region",
+                    ))?;
             let (width, height) = picture.size();
             let regions: Vec<_> = rects
                 .into_iter()
@@ -556,10 +607,12 @@ impl Paint {
                     bottom: rect.bottom.into(),
                 })
                 .collect();
-            ensure!(
+            mirrorage_core::loc!(
+                ensure,
                 regions
                     .iter()
                     .all(|r| r.fits(surface.width.min(width), surface.height.min(height))),
+                "RDP AVC 区域超出解码画面",
                 "RDP AVC region outside decoded picture"
             );
             let visible = !regions.is_empty();
@@ -645,7 +698,10 @@ impl Paint {
     }
 
     fn surface(&self, id: u16) -> Result<&Surf> {
-        self.surfaces.get(&id).context("missing RDP surface")
+        self.surfaces.get(&id).context(mirrorage_core::locale::tr(
+            "缺少 RDP 图形表面",
+            "missing RDP surface",
+        ))
     }
 
     fn clear(&mut self) -> Result<()> {
@@ -660,8 +716,10 @@ impl Paint {
 
     fn copy(&self, src: &Texture, dst: &Surf, rect: Rect, point: Point) -> Result<()> {
         let (x, y) = (u32::from(point.x), u32::from(point.y));
-        ensure!(
+        mirrorage_core::loc!(
+            ensure,
             x + rect.right - rect.left <= dst.width && y + rect.bottom - rect.top <= dst.height,
+            "RDP 图形复制超出目标范围",
             "RDP graphics copy exceeds target"
         );
         self.gpu

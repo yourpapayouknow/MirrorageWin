@@ -70,14 +70,30 @@ impl Udp {
             Ok(Ok(())) => {
                 self.transport = bootstrap.take_transport();
                 if self.transport.is_some() {
-                    eprintln!("RDP 已建立可靠 UDP 隧道");
+                    mirrorage_core::loc!(
+                        eprintln,
+                        "RDP 已建立可靠 UDP 隧道",
+                        "RDP reliable UDP tunnel established"
+                    );
                     return MultitransportResult::Success;
                 }
             }
-            Ok(Err(error)) => eprintln!("RDP UDP 协商失败: {error}"),
-            Err(_) => eprintln!("RDP UDP 协商超时"),
+            Ok(Err(error)) => mirrorage_core::loc!(
+                eprintln,
+                "RDP UDP 协商失败: {error}",
+                "RDP UDP negotiation failed: {error}"
+            ),
+            Err(_) => mirrorage_core::loc!(
+                eprintln,
+                "RDP UDP 协商超时",
+                "RDP UDP negotiation timed out"
+            ),
         }
-        eprintln!("RDP UDP 隧道未建立，继续使用 TCP");
+        mirrorage_core::loc!(
+            eprintln,
+            "RDP UDP 隧道未建立，继续使用 TCP",
+            "RDP UDP tunnel not established; continuing over TCP"
+        );
         failure
     }
 
@@ -91,7 +107,10 @@ impl Udp {
                 .recv_message()
                 .await
                 .map(UdpPacket::Tunnel)
-                .context("RDP 可靠 UDP 隧道断开")
+                .context(mirrorage_core::locale::tr(
+                    "RDP 可靠 UDP 隧道断开",
+                    "RDP reliable UDP tunnel disconnected",
+                ))
         } else {
             std::future::pending().await
         }
@@ -112,7 +131,11 @@ impl Udp {
                 self.transport = None;
                 self.measurement = None;
                 self.pending = None;
-                eprintln!("RDP UDP 隧道在切换前不可用，继续使用 TCP: {error}");
+                mirrorage_core::loc!(
+                    eprintln,
+                    "RDP UDP 隧道在切换前不可用，继续使用 TCP: {error}",
+                    "RDP UDP tunnel unavailable before switch; continuing over TCP: {error}"
+                );
                 Ok(None)
             }
             result => result,
@@ -168,7 +191,10 @@ impl Udp {
                 _ => None,
             };
             if let Some(response) = response {
-                let transport = self.transport.as_ref().context("RDP 可靠 UDP 隧道不可用")?;
+                let transport = self.transport.as_ref().context(mirrorage_core::locale::tr(
+                    "RDP 可靠 UDP 隧道不可用",
+                    "RDP reliable UDP tunnel unavailable",
+                ))?;
                 let encoded = encode_vec(&response)?;
                 transport
                     .send_message(TunnelMessage {
@@ -203,7 +229,10 @@ impl Udp {
             return Ok(());
         }
         if tunneled || stage.dvc_tunnel_for_channel(channel) == Some(RELIABLE) {
-            let transport = self.transport.as_ref().context("RDP 可靠 UDP 隧道不可用")?;
+            let transport = self.transport.as_ref().context(mirrorage_core::locale::tr(
+                "RDP 可靠 UDP 隧道不可用",
+                "RDP reliable UDP tunnel unavailable",
+            ))?;
             for message in messages {
                 transport.send(message.encode_unframed_pdu()?).await?;
             }

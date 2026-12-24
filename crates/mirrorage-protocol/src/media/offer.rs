@@ -147,21 +147,39 @@ impl Offer {
             options.pixel_formats = PixelFormats::SDR420.0;
         }
         if options.pixel_formats > 0xff {
-            return Err(MediaError::Protocol("像素格式只允许低 8 位".into()));
+            return Err(MediaError::Protocol(
+                mirrorage_core::locale::tr(
+                    "像素格式只允许低 8 位",
+                    "Pixel format may only use the low 8 bits",
+                )
+                .into(),
+            ));
         }
         match options.tiles_per_frame {
             0 => options.tiles_per_frame = 1,
             1 | 4 => {}
             other => {
-                return Err(MediaError::Protocol(format!("不支持的条带数 {other}")));
+                return Err(MediaError::Protocol(mirrorage_core::loc!(
+                    format,
+                    "不支持的条带数 {other}",
+                    "Unsupported band count {other}"
+                )));
             }
         }
         if options.decoder_max_pixel_rate < 0 {
-            return Err(MediaError::Protocol("解码器像素率不能为负".into()));
+            return Err(MediaError::Protocol(
+                mirrorage_core::locale::tr(
+                    "解码器像素率不能为负",
+                    "Decoder pixel rate must not be negative",
+                )
+                .into(),
+            ));
         }
         if !matches!(options.maximum_frame_rate, 0 | 30 | 60) {
-            return Err(MediaError::Protocol(format!(
+            return Err(MediaError::Protocol(mirrorage_core::loc!(
+                format,
                 "不支持的帧率 {}",
+                "Unsupported frame rate {}",
                 options.maximum_frame_rate
             )));
         }
@@ -169,8 +187,10 @@ impl Offer {
             options.maximum_bitrate = MAXIMUM_VIDEO_BITRATE;
         }
         if !(MINIMUM_VIDEO_BITRATE..=MAXIMUM_VIDEO_BITRATE).contains(&options.maximum_bitrate) {
-            return Err(MediaError::Protocol(format!(
+            return Err(MediaError::Protocol(mirrorage_core::loc!(
+                format,
                 "码率 {} 不在 {MINIMUM_VIDEO_BITRATE} 到 {MAXIMUM_VIDEO_BITRATE} 之间",
+                "Bitrate {} outside {MINIMUM_VIDEO_BITRATE}–{MAXIMUM_VIDEO_BITRATE}",
                 options.maximum_bitrate
             )));
         }
@@ -184,7 +204,13 @@ impl Offer {
             }
             VideoMode::Nearby => {
                 if options.tiles_per_frame != 1 {
-                    return Err(MediaError::Protocol("Nearby 模式只支持单条带".into()));
+                    return Err(MediaError::Protocol(
+                        mirrorage_core::locale::tr(
+                            "Nearby 模式只支持单条带",
+                            "Nearby mode only supports one band",
+                        )
+                        .into(),
+                    ));
                 }
                 MODE_NEARBY
             }

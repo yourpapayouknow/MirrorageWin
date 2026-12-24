@@ -8,19 +8,19 @@ use plist::{Dictionary, Uid, Value};
 #[derive(Debug, thiserror::Error)]
 pub enum KeyedError {
     /// plist 编解码失败。
-    #[error("键值归档格式错误: {0}")]
+    #[error("{_mrg_l0}{0}", _mrg_l0 = mirrorage_core::locale::tr("键值归档格式错误: ", "Keyed archive format error: "))]
     Format(String),
     /// 根对象不是字典。
-    #[error("键值归档根对象不是字典")]
+    #[error("{_mrg_l0}", _mrg_l0 = mirrorage_core::locale::tr("键值归档根对象不是字典", "Keyed archive root is not a dictionary"))]
     Root,
     /// 引用越界。
-    #[error("键值归档引用越界")]
+    #[error("{_mrg_l0}", _mrg_l0 = mirrorage_core::locale::tr("键值归档引用越界", "Keyed archive reference out of bounds"))]
     Reference,
     /// 键不是字符串。
-    #[error("键值归档键不是字符串")]
+    #[error("{_mrg_l0}", _mrg_l0 = mirrorage_core::locale::tr("键值归档键不是字符串", "Keyed archive key is not a string"))]
     Key,
     /// 键与值数量不一致。
-    #[error("键值归档键值数量不一致")]
+    #[error("{_mrg_l0}", _mrg_l0 = mirrorage_core::locale::tr("键值归档键值数量不一致", "Keyed archive key and value counts differ"))]
     Mismatch,
 }
 
@@ -74,11 +74,15 @@ pub fn decode_dict(data: &[u8]) -> Result<Vec<(String, String)>, KeyedError> {
     let objects = document
         .get("$objects")
         .and_then(Value::as_array)
-        .ok_or(KeyedError::Format("缺少 $objects".into()))?;
+        .ok_or(KeyedError::Format(
+            mirrorage_core::locale::tr("缺少 $objects", "Missing $objects").into(),
+        ))?;
     let top = document
         .get("$top")
         .and_then(Value::as_dictionary)
-        .ok_or(KeyedError::Format("缺少 $top".into()))?;
+        .ok_or(KeyedError::Format(
+            mirrorage_core::locale::tr("缺少 $top", "Missing $top").into(),
+        ))?;
     let resolve = |value: Option<&Value>| -> Result<&Value, KeyedError> {
         let index = value
             .and_then(Value::as_uid)
